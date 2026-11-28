@@ -1,0 +1,65 @@
+# CryptoSchole — main configuration. Every value is validated on load; a bad file
+# falls back to defaults and the error is shown on the Settings page.
+# Most of this can also be edited (and hot-reloaded) from Settings in the UI.
+
+assets: [BTC, ETH]
+display_timezone: America/New_York
+
+engine:
+  autostart: true            # start trading (paper) on first launch; later launches remember the toggle
+  tick_seconds: 2.0          # how often strategies are evaluated
+  equity_snapshot_seconds: 60
+
+kalshi:
+  mode: shadow               # shadow = simulated fills on the real production book (default)
+                             # demo   = real orders on Kalshi's DEMO exchange (needs a demo key in .env)
+  bankroll_usd: 1000         # paper bankroll used for Kelly sizing
+  series_seeds: [KXBTCD, KXBTC, KXBTC15M, KXETHD, KXETH, KXETH15M]
+  discover_series: true      # also search Kalshi's Crypto category for other hourly / 15-min BTC & ETH series
+  events_per_series: 1       # track the next N expiries of each series
+  max_event_horizon_hours: 3
+  max_strikes_per_event: 24
+  strike_window_sigmas: 4    # only strikes within ±4σ of spot are priced and polled
+  checkpoints_minutes: [50, 30, 15, 5, 1]   # log model vs market at T-minus these
+  poll:
+    books_seconds: 4         # Kalshi caches public responses for ~5 s; faster polling gains nothing
+    markets_seconds: 45
+    discovery_seconds: 300
+    settlements_seconds: 20
+    trades_seconds: 5
+
+kraken:
+  workspace: cryptoschole    # kraken-cli paper workspace name
+  spot_capital_usd: 10000
+  futures_balance_usd: 10000
+  status_poll_seconds: 5     # resting paper limit orders only fill when a paper command runs
+  pairs: {BTC: BTCUSD, ETH: ETHUSD}
+  futures_symbols: {BTC: PF_XBTUSD, ETH: PF_ETHUSD}
+  futures_leverage: 5
+  command_timeout_seconds: 30
+
+pricing:
+  model: lognormal           # lognormal | student_t | market
+  student_t_nu: 4            # fat-tail degrees of freedom (> 2)
+  r: 0.0                     # financing is negligible over hours
+  averaging_window_seconds: 60        # settlement = average of the final 60 one-second index values
+  trimmed_mean_adjustment: false      # approximate 20% trimming as a small variance reduction
+  trimmed_mean_variance_factor: 0.92
+  greeks_min_tau_seconds: 30          # Greeks blow up at expiry; clamp as if this much time remained
+
+vol:
+  implied_weight: 0.5                  # DVOL weight at long horizons
+  implied_full_weight_tau_hours: 4     # DVOL fades linearly to 0 as expiry approaches
+  ewma_lambda: 0.94
+  realized_weights: {ewma_1s: 0.2, ewma_1m: 0.4, parkinson: 0.2, garman_klass: 0.2}
+  ohlc_window_bars: 120
+  floor: 0.05
+  cap: 3.0
+  dvol_poll_seconds: 30
+  manual_override: null                # set e.g. 0.55 to force every model to use 55% vol
+
+spot:
+  venues: [kraken, coinbase, bitstamp, gemini]   # median of fresh quotes = BRTI proxy
+  stale_seconds: 10
+  rest_poll_seconds: 2
+  history_seconds: 10800

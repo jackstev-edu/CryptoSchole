@@ -1,0 +1,29 @@
+{
+  "name": "CryptoSchole (paper trading)",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" }
+  },
+  "forwardPorts": [8787],
+  "portsAttributes": {
+    "8787": { "label": "CryptoSchole dashboard", "onAutoForward": "openBrowser" }
+  },
+  "containerEnv": {
+    "CRYPTOSCHOLE_PORT": "8787"
+  },
+  // Optional Codespaces secrets (Settings → Codespaces → Secrets). None are required.
+  // KALSHI_DEMO_PRIVATE_KEY holds the PEM text itself. Never add Kraken keys.
+  "remoteEnv": {
+    "KALSHI_DEMO_API_KEY_ID": "${localEnv:KALSHI_DEMO_API_KEY_ID}",
+    "KALSHI_DEMO_PRIVATE_KEY": "${localEnv:KALSHI_DEMO_PRIVATE_KEY}",
+    "ANTHROPIC_API_KEY": "${localEnv:ANTHROPIC_API_KEY}"
+  },
+  "postCreateCommand": "bash scripts/run-native.sh --setup",
+  "postStartCommand": "nohup bash scripts/run-native.sh > /tmp/cryptoschole.log 2>&1 &",
+  "customizations": {
+    "codespaces": { "openFiles": ["README.md"] },
+    "vscode": {
+      "extensions": ["ms-python.python", "charliermarsh.ruff", "dbaeumer.vscode-eslint", "bradlc.vscode-tailwindcss"]
+    }
+  }
+}

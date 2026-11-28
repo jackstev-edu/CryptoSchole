@@ -1,0 +1,15 @@
+.git
+.env
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+data
+docs/screenshots
+frontend/test-results
+frontend/playwright-report
+*.pem
+*.key
+keys

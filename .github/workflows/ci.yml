@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run pytest
+
+  frontend:
+    name: Frontend lint, types, unit tests, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    name: Docker image is healthy within 90 s + Playwright smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker compose build
+      - name: Start and wait for /api/health (90 s budget)
+        run: |
+          docker compose up -d
+          for i in $(seq 1 45); do
+            if curl -fsS http://localhost:8787/api/health > /dev/null 2>&1; then
+              echo "healthy after $((i * 2)) s"; curl -s http://localhost:8787/api/health; exit 0
+            fi
+            sleep 2
+          done
+          echo "not healthy within 90 s"; docker compose logs --tail 80; exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Playwright smoke test (one per page, against the running container)
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npx playwright test --project=smoke
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 200
+      - name: Stop
+        if: always()
+        run: docker compose down -v
+
+  windows-launcher:
+    name: Windows launcher dry-run + shortcut script
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Launcher --dry-run
+        shell: cmd
+        run: call "Launch CryptoSchole.bat" --dry-run
+      - name: Launcher --wsl --dry-run
+        shell: cmd
+        run: call "Launch CryptoSchole.bat" --wsl --dry-run
+      - name: Shortcut script (test mode)
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-shortcut.ps1 -Test
+
+  unix-launcher:
+    name: macOS / Linux launcher dry-run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: test -x launch-cryptoschole.sh && test -x "Launch CryptoSchole.command" && test -x scripts/run-native.sh
+      - run: ./launch-cryptoschole.sh --dry-run
+      - run: ./launch-cryptoschole.sh --native --dry-run

@@ -1,0 +1,35 @@
+# CryptoSchole — one container, one port. Paper trading only; no keys needed.
+name: cryptoschole
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cryptoschole:local
+    container_name: cryptoschole
+    restart: unless-stopped
+    ports:
+      - "${CRYPTOSCHOLE_PORT:-8787}:8787"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Inside the container the app always listens on 8787; CRYPTOSCHOLE_PORT in
+      # .env only changes the port published on your machine (see "ports" above).
+      CRYPTOSCHOLE_PORT: "8787"
+    volumes:
+      - cryptoschole-data:/data                 # SQLite ledger
+      - kraken-paper:/root/.config/kraken       # kraken-cli paper balances survive restarts
+      - ./config:/app/config                    # edit YAML here or from the Settings page
+      - ./keys:/app/keys:ro                     # optional Kalshi DEMO key (git-ignored)
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8787/api/health > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 6
+
+volumes:
+  cryptoschole-data:
+  kraken-paper:

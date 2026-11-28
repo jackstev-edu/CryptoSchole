@@ -1,0 +1,21 @@
+# Pre-trade risk limits. Every order intent is checked against these before it
+# reaches an execution adapter. All money is simulated, but the limits behave as
+# they would with real capital.
+
+kalshi:
+  max_position_per_market_usd: 50      # cost basis in any single contract
+  max_total_exposure_usd: 400          # cost basis across all open Kalshi positions
+
+kraken_spot:
+  max_position_per_market_usd: 6000    # notional per pair
+  max_total_exposure_usd: 9000
+
+kraken_futures:
+  max_position_per_market_usd: 8000    # notional per contract
+  max_total_exposure_usd: 12000
+
+max_daily_loss_usd: 150                # loss for the UTC day that auto-pauses every strategy
+max_orders_per_minute: 30
+stale_data_seconds: 15                 # no trading if any model input is older than this
+loss_cooldown_trigger_usd: 25          # a single realized loss this large starts a cooldown
+loss_cooldown_seconds: 300

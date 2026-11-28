@@ -1,0 +1,30 @@
+# secrets
+.env
+*.pem
+*.key
+keys/
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+# node
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+# data
+data/
+*.db
+*.db-wal
+*.db-shm
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+# launcher marker
+.cryptoschole-shortcut-offered
+*.tsbuildinfo

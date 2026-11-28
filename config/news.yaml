@@ -1,0 +1,24 @@
+# Headlines only: title, source, link, time and coin tags. Article bodies are never fetched or stored.
+# Feed URLs were verified on 2026-11-28. A feed that fails is skipped and shown as failing in Settings.
+
+enabled: true
+poll_seconds: 180
+max_age_hours: 48
+
+feeds:
+  - {name: CoinDesk, url: "https://www.coindesk.com/arc/outboundfeeds/rss/", enabled: true}
+  - {name: Cointelegraph, url: "https://cointelegraph.com/rss", enabled: true}
+  - {name: The Block, url: "https://www.theblock.co/rss.xml", enabled: true}
+  - {name: Decrypt, url: "https://decrypt.co/feed", enabled: true}
+
+coin_keywords:
+  BTC: [bitcoin, btc, satoshi, microstrategy, halving]
+  ETH: [ethereum, ether, eth, vitalik]
+  SOL: [solana, sol]
+  XRP: [xrp, ripple]
+  MACRO: [fed, fomc, cpi, inflation, rate cut, rate hike, sec, etf, treasury, tariff]
+
+sentiment:
+  enabled: false               # optional LLM tagging; needs ANTHROPIC_API_KEY in .env
+  model: claude-haiku-5-5
+  max_headlines_per_run: 20
