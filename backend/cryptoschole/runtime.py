@@ -26,8 +26,8 @@ from .evaluation.checkpoints import CheckpointRecorder
 from .evaluation.settlement import SettlementProcessor
 from .execution.kalshi_demo import KalshiDemoAdapter
 from .execution.kalshi_shadow import KalshiShadowAdapter
-from .execution.orderbook import OrderBook
 from .execution.kraken_paper import KrakenPaper
+from .execution.orderbook import OrderBook
 from .execution.sim_kraken import SimKraken
 from .safety import assert_no_kraken_credentials
 from .services.kalshi_data import KalshiData
