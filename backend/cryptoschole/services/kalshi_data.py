@@ -247,6 +247,8 @@ class KalshiData:
         self.health = {name: LoopHealth(f"kalshi_{name}") for name in ("discovery", "markets", "books", "settlements")}
         self.settlement_listeners: list = []
         self.interest: callable = lambda: set()  # tickers that must stay tracked (open positions / checkpoints)
+        self._recover_failures: dict[str, int] = {}
+        self._unrecoverable: set[str] = set()
         self._tasks: list[asyncio.Task] = []
 
     # ------------------------------------------------------------------ lifecycle
@@ -442,8 +444,52 @@ class KalshiData:
 
     # ------------------------------------------------------------------ settlement
 
+    async def recover_orphans(self, limit: int = 40) -> int:
+        """Re-attach markets we still care about but no longer track.
+
+        After a restart, an event that expired while the app was down is not "open" any
+        more, so discovery never sees it. Its positions and unscored checkpoints would
+        wait for a settlement that is never fetched. Look those markets up directly.
+        """
+        missing = [t for t in sorted(self.interest()) if self.find(t) is None and t not in self._unrecoverable][:limit]
+        recovered = 0
+        for ticker in missing:
+            try:
+                raw = await self.http.get_market(ticker)
+            except Exception as exc:  # noqa: BLE001
+                self._recover_failures[ticker] = self._recover_failures.get(ticker, 0) + 1
+                if self._recover_failures[ticker] >= 5:
+                    self._unrecoverable.add(ticker)
+                    log.warning("kalshi.orphan_unrecoverable", ticker=ticker, error=str(exc)[:120])
+                continue
+            event_ticker = raw.get("event_ticker") or ""
+            series_ticker = event_ticker.split("-")[0]
+            if series_ticker not in self.series:
+                try:
+                    self.series[series_ticker] = self._series_entry(await self.http.get_series(series_ticker))
+                except Exception:  # noqa: BLE001
+                    self.series[series_ticker] = {"ticker": series_ticker, "asset": asset_of(series_ticker), "fees": FeeSchedule()}
+            info = self.series[series_ticker]
+            asset = info.get("asset") or asset_of(raw.get("title") or "") or "BTC"
+            market = parse_market(raw, series_ticker, asset, info.get("fees") or FeeSchedule())
+            if market is None:
+                self._unrecoverable.add(ticker)
+                continue
+            market.tracked = True
+            pool = self.events if clock.now() < market.close_ts else self.closed
+            event = self.events.get(event_ticker) or self.closed.get(event_ticker)
+            if event is None:
+                event = pool[event_ticker] = EventState(event_ticker, series_ticker, asset, market.close_ts, raw.get("title") or "")
+            event.markets[market.ticker] = market
+            event.settled = False
+            recovered += 1
+        if recovered:
+            log.info("kalshi.orphans_recovered", count=recovered)
+        return recovered
+
     async def check_settlements(self) -> None:
         """Ask Kalshi for results of expired events. Results usually land 1–3 minutes after close."""
+        await self.recover_orphans()
         now = clock.now()
         for ticker, event in list(self.events.items()):
             if now >= event.close_ts:
@@ -451,8 +497,9 @@ class KalshiData:
         for ticker, event in list(self.closed.items()):
             if event.settled or now < event.close_ts + 20:
                 continue
-            if now - event.close_ts > 6 * 3600:
+            if now - event.close_ts > 14 * 86400:
                 log.warning("kalshi.settlement_timeout", event_ticker=ticker)
+                self._unrecoverable.update(event.markets)
                 self.closed.pop(ticker, None)
                 continue
             raws = await self.http.list_markets(event_ticker=ticker)
@@ -467,6 +514,7 @@ class KalshiData:
             relevant = [m for m in event.markets.values() if m.tracked or m.ticker in self.interest()]
             if results and all(m.result in ("yes", "no") for m in relevant):
                 event.settled = True
+                self._unrecoverable.update(m.ticker for m in results)  # settled: never look these up again
                 self._persist(event)
                 for listener in self.settlement_listeners:
                     try:

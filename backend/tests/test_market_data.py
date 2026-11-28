@@ -409,3 +409,44 @@ def test_pricing_service_handles_unpublished_up_down_strike(config, stub_spot, s
     quote = pricing.quote(market)
     assert quote.strike_state == "known" and quote.p("lognormal") > 0.5
     assert isinstance(EventState("E", "S", "BTC", 0.0).kind, str)
+
+
+async def test_positions_in_markets_that_expired_during_a_restart_are_recovered_and_settled(config, bus, db, fake_clock) -> None:
+    """After a restart the expired event is no longer 'open', so it must be looked up by ticker."""
+    from cryptoschole import clock as clk
+
+    closed_at = fake_clock() - 300  # expired five minutes ago, while the app was down
+    raw = kalshi_market("KXBTC15M-OLD-15", event="KXBTC15M-OLD", strike_type="greater_or_equal", floor=59288.85, close_time=clk.iso(closed_at),
+                        open_time=clk.iso(closed_at - 900), status="finalized", result="yes", expiration_value="59301.10",
+                        rules="... is at least the simple average of the sixty seconds ...")
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        calls.append(path)
+        if path.endswith("/markets/KXBTC15M-OLD-15"):
+            return httpx.Response(200, json={"market": raw})
+        if path.endswith("/markets/GONE-1"):
+            return httpx.Response(404, json={"error": {"code": "not_found", "message": "no such market"}})
+        if path.endswith("/series/KXBTC15M"):
+            return httpx.Response(200, json={"series": {"ticker": "KXBTC15M", "title": "BTC 15 min", "frequency": "fifteen_min", "fee_type": "quadratic", "fee_multiplier": 1}})
+        if path.endswith("/markets"):
+            return httpx.Response(200, json={"markets": [raw], "cursor": ""})
+        return httpx.Response(404, json={"error": {"code": "not_found", "message": path}})
+
+    svc = _kalshi_service(config, bus, db, handler)
+    svc.interest = lambda: {"KXBTC15M-OLD-15", "GONE-1"}  # an open position and a market Kalshi no longer knows
+    settled: list = []
+    svc.settlement_listeners.append(lambda ev, markets: settled.append((ev.event_ticker, [(m.ticker, m.result, m.expiration_value) for m in markets])))
+
+    await svc.check_settlements()
+    assert settled == [("KXBTC15M-OLD", [("KXBTC15M-OLD-15", "yes", 59301.10)])]
+    assert svc.series["KXBTC15M"]["asset"] == "BTC" and svc.closed == {}
+
+    # a market that cannot be found is retried a few times, then left alone instead of being asked for forever
+    for _ in range(6):
+        await svc.check_settlements()
+    assert "GONE-1" in svc._unrecoverable
+    before = len(calls)
+    await svc.check_settlements()
+    assert len(calls) == before
