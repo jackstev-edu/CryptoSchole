@@ -15,6 +15,7 @@ from . import __version__, clock
 from .bus import EventBus
 from .clients.kalshi_auth import KalshiSigner
 from .clients.kalshi_http import DEMO_BASE, PROD_BASE, KalshiHTTP
+from .clients.kalshi_ws import KalshiOrderbookStream
 from .clients.kraken_cli import KrakenCLI
 from .clients.public_data import PublicData
 from .db import Database
@@ -25,6 +26,7 @@ from .evaluation.checkpoints import CheckpointRecorder
 from .evaluation.settlement import SettlementProcessor
 from .execution.kalshi_demo import KalshiDemoAdapter
 from .execution.kalshi_shadow import KalshiShadowAdapter
+from .execution.orderbook import OrderBook
 from .execution.kraken_paper import KrakenPaper
 from .execution.sim_kraken import SimKraken
 from .safety import assert_no_kraken_credentials
@@ -53,6 +55,7 @@ class Runtime:
         self.kalshi_http = KalshiHTTP(PROD_BASE)  # production: GET only, never signed
         self.kalshi_demo_http: KalshiHTTP | None = None
         self.demo_error: str | None = None
+        signer: KalshiSigner | None = None
         if env.kalshi_demo_configured():
             try:
                 signer = KalshiSigner(env.kalshi_demo_api_key_id.get_secret_value(), env.kalshi_demo_pem())  # type: ignore[union-attr]
@@ -87,6 +90,9 @@ class Runtime:
                              checkpoints=self.checkpoints)
         self.news = NewsService(self.config, self.bus, self.data, self.db, env)
         self._health_task: asyncio.Task | None = None
+        self._demo_stream_task: asyncio.Task | None = None
+        self.demo_stream: KalshiOrderbookStream | None = None
+        self._demo_signer = signer if self.kalshi_demo_http is not None else None
 
     def _make_kalshi_adapter(self) -> Any:
         """Shadow by default. Demo only when the config asks for it AND a demo key is present."""
@@ -102,7 +108,25 @@ class Runtime:
             self.engine.kalshi_adapter = adapter
             self.portfolio.mode = adapter.mode
             log.info("kalshi.mode_changed", mode=adapter.mode)
+        self._sync_demo_stream()
         return self.kalshi_adapter.mode
+
+    def _sync_demo_stream(self) -> None:
+        """In demo mode, follow the DEMO exchange's books for markets we hold (WebSocket, gap-checked)."""
+        wanted = self.kalshi_adapter.mode == "demo" and self._demo_signer is not None and self.kalshi_demo_http is not None and not self.offline
+        if wanted and self._demo_stream_task is None:
+            demo_http = self.kalshi_demo_http
+
+            async def rest_snapshot(tickers: list[str]) -> dict[str, OrderBook]:
+                entries = await demo_http.get_orderbooks(tickers)  # type: ignore[union-attr]
+                return {e["ticker"]: OrderBook.from_api(e) for e in entries if e.get("ticker")}
+
+            self.demo_stream = KalshiOrderbookStream(self._demo_signer, lambda: sorted(self.portfolio.open_tickers() | self.kalshi_adapter.resting_tickers()),
+                                                     rest_snapshot=rest_snapshot)
+            self._demo_stream_task = asyncio.create_task(self.demo_stream.run(), name="kalshi-demo-ws")
+        elif not wanted and self._demo_stream_task is not None:
+            self._demo_stream_task.cancel()
+            self._demo_stream_task, self.demo_stream = None, None
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -115,6 +139,7 @@ class Runtime:
             await self.kraken.start()
             await self.news.start()
             await self.engine.start()
+            self._sync_demo_stream()
         else:
             await self.kraken.venue.ensure_ready()
             self.engine.load_strategies()
@@ -123,9 +148,10 @@ class Runtime:
 
     async def stop(self) -> None:
         """Graceful shutdown: stop the loops, then flush the ledger."""
-        if self._health_task is not None:
-            self._health_task.cancel()
-            await asyncio.gather(self._health_task, return_exceptions=True)
+        for task in (self._health_task, self._demo_stream_task):
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
         for service in (self.engine, self.news, self.kraken, self.kalshi, self.vol, self.spot):
             try:
                 await service.stop()
