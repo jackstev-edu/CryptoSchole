@@ -28,7 +28,7 @@ class KrakenFill:
     qty: float
     price: float
     fee: float
-    ts: float = field(default_factory=clock.now)
+    ts: float = field(default_factory=lambda: clock.now())
     order_id: str = ""
     trade_id: str = ""
     realized_pnl: float | None = None

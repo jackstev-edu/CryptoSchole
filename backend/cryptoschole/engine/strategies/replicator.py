@@ -201,6 +201,10 @@ class ReplicatorStrategy(Strategy):
         self._pending_since = 0.0
         if abs(self.s["held"]) < 1e-9:
             self.s["held"] = 0.0
+        if self.s.get("done") and self.s.get("payoff") is not None:
+            # the option has expired: closing the hedge is part of the replication's cost
+            self.s["replica_value"] = self.s["cash"] + self.s["held"] * (self.s.get("last_spot") or price)
+            self.s["hedge_error"] = self.s["replica_value"] - self.s["payoff"]
         return []
 
     def on_stop(self, ctx: Context) -> list[OrderIntent]:

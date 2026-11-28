@@ -12,7 +12,9 @@ services:
     container_name: cryptoschole
     restart: unless-stopped
     ports:
-      - "${CRYPTOSCHOLE_PORT:-8787}:8787"
+      # Reachable from this computer only. The dashboard has no login, so it is not
+      # exposed to your network unless you set CRYPTOSCHOLE_BIND=0.0.0.0 in .env.
+      - "${CRYPTOSCHOLE_BIND:-127.0.0.1}:${CRYPTOSCHOLE_PORT:-8787}:8787"
     env_file:
       - path: .env
         required: false

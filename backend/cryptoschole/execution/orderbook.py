@@ -30,7 +30,7 @@ class OrderBook:
 
     yes_bids: list[Level] = field(default_factory=list)
     no_bids: list[Level] = field(default_factory=list)
-    ts: float = field(default_factory=clock.now)
+    ts: float = field(default_factory=lambda: clock.now())
 
     @classmethod
     def from_api(cls, payload: dict[str, Any] | None, ts: float | None = None) -> OrderBook:
