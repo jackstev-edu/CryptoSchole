@@ -93,6 +93,7 @@ class KalshiConfig(_Model):
     events_per_series: int = Field(1, ge=1, le=4, description="How many upcoming events to track per series.")
     max_event_horizon_hours: float = Field(3.0, gt=0, description="Ignore events expiring further out than this.")
     max_strikes_per_event: int = Field(24, ge=4, le=100)
+    min_strikes_per_event: int = Field(9, ge=1, le=100, description="Always track at least this many strikes nearest to spot, however quiet the market.")
     strike_window_sigmas: float = Field(4.0, gt=0, description="Track strikes within this many standard deviations of spot.")
     checkpoints_minutes: list[float] = [50, 30, 15, 5, 1]
     poll: KalshiPollConfig = KalshiPollConfig()

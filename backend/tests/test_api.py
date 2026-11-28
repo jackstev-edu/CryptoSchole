@@ -66,7 +66,7 @@ def test_state_bundle_shape(client) -> None:
     state = client.get("/api/state").json()
     assert set(state) >= {"health", "equity", "day_pnl", "kalshi", "spot", "vol", "positions", "strategies", "kraken", "risk", "decisions", "fills", "news"}
     assert state["equity"]["kalshi"]["equity"] == 1000.0 and state["equity"]["kraken_spot"]["equity"] is None  # the simulator has not been polled offline
-    assert {s["id"]: s["status"] for s in state["strategies"]} == {"kalshi-edge": "running", "kalshi-hedge": "running", "replicator-btc": "stopped"}
+    assert {s["id"]: s["status"] for s in state["strategies"]} == {"kalshi-edge": "running", "kalshi-hedge": "stopped", "replicator-btc": "stopped"}
     assert state["risk"]["limits"]["max_daily_loss_usd"] == 150.0
 
 
@@ -75,7 +75,7 @@ def test_engine_toggle_and_kill_switch(client) -> None:
     assert client.post("/api/engine/start").json()["running"] is True
 
     killed = client.post("/api/kill", json={"reason": "test"}).json()
-    assert killed["engaged"] is True and set(killed["stopped"]) == {"kalshi-edge", "kalshi-hedge"}
+    assert killed["engaged"] is True and killed["stopped"] == ["kalshi-edge"]
     assert client.get("/api/health").json()["engine"]["kill_switch"]["reason"] == "test"
     # latched: nothing can be started until it is re-armed
     assert client.post("/api/engine/start").status_code == 409

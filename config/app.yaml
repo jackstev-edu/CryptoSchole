@@ -19,6 +19,7 @@ kalshi:
   events_per_series: 1       # track the next N expiries of each series
   max_event_horizon_hours: 3
   max_strikes_per_event: 24
+  min_strikes_per_event: 9   # always show at least this many strikes nearest to spot
   strike_window_sigmas: 4    # only strikes within ±4σ of spot are priced and polled
   checkpoints_minutes: [50, 30, 15, 5, 1]   # log model vs market at T-minus these
   poll:

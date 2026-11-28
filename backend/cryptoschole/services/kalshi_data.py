@@ -403,6 +403,7 @@ class KalshiData:
 
         ranked = sorted(markets, key=distance)
         chosen = {m.ticker for m in ranked[: cfg.max_strikes_per_event] if distance(m) <= width}
+        chosen |= {m.ticker for m in ranked[: min(cfg.min_strikes_per_event, cfg.max_strikes_per_event)]}
         for m in markets:
             m.tracked = m.ticker in chosen or m.ticker in must_keep
             if not m.tracked:

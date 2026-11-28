@@ -19,7 +19,8 @@ from .base import KRAKEN_FUTURES, Context, FillEvent, OrderIntent, Strategy, Str
 class DeltaHedgeParams(StrategyParams):
     assets: list[Literal["BTC", "ETH"]] = Field(["BTC", "ETH"], description="Which underlyings to hedge.")
     hedge_ratio: float = Field(1.0, ge=0.0, le=2.0, description="1.0 = fully hedge the Kalshi delta; 0.5 = hedge half.")
-    band_usd: float = Field(75.0, ge=0.0, description="Hysteresis: only rebalance when the hedge is off by more than this many dollars of notional.")
+    band_usd: float = Field(250.0, ge=0.0, description="Hysteresis: only rebalance when the hedge is off by more than this many dollars of notional.")
+    ignore_last_seconds: float = Field(300.0, ge=0.0, description="Leave out contracts this close to expiry: their delta spikes and reverses too fast to hedge.")
     max_notional_usd: float = Field(5000.0, gt=0.0, description="Never hold more futures notional than this per coin.")
     min_rebalance_seconds: float = Field(20.0, ge=0.0, description="Minimum time between hedge orders per coin (stops churn).")
 
@@ -36,13 +37,15 @@ class DeltaHedgeStrategy(Strategy):
     label: ClassVar[str] = "Kalshi delta hedge (Kraken futures)"
     description: ClassVar[str] = (
         "Sums the delta of every open Kalshi position and holds the opposite amount of perpetual futures "
-        "on Kraken's futures paper engine, with a hysteresis band so it does not churn.")
+        "on Kraken's futures paper engine, with a hysteresis band so it does not churn. Worth knowing: a short-dated "
+        "binary has a large delta, so hedging a $25 position can take thousands of dollars of futures and the fees "
+        "can exceed the trade's edge.")
     venue: ClassVar[str] = KRAKEN_FUTURES
     Params: ClassVar[type[StrategyParams]] = DeltaHedgeParams
     presets: ClassVar[dict[str, dict[str, Any]]] = {
         "Full hedge": {},
         "Half hedge": {"hedge_ratio": 0.5},
-        "Tight band": {"band_usd": 25, "min_rebalance_seconds": 10},
+        "Tight band": {"band_usd": 50, "min_rebalance_seconds": 10},
         "BTC only": {"assets": ["BTC"]},
     }
 
@@ -56,7 +59,7 @@ class DeltaHedgeStrategy(Strategy):
     def _target(self, ctx: Context, asset: str, spot: float) -> tuple[float, float, str, float]:
         symbol = ctx.futures_symbol(asset)
         step = ctx.futures_min_size(symbol)
-        net = ctx.kalshi_delta(asset)
+        net = ctx.kalshi_delta(asset, self.p.ignore_last_seconds)
         cap = self.p.max_notional_usd / spot
         target = round_to_step(max(-cap, min(cap, -net * self.p.hedge_ratio)), step)
         return net, target, symbol, step

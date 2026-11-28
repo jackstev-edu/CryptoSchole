@@ -227,7 +227,7 @@ async def test_strategy_crud_seeding_and_persistence(world) -> None:
     await world.ready_kraken()
     world.engine.load_strategies()  # first run: seeds from defaults
     assert set(world.engine.strategies) == {"kalshi-edge", "kalshi-hedge", "replicator-btc"}
-    assert world.engine.status == {"kalshi-edge": "running", "kalshi-hedge": "running", "replicator-btc": "stopped"}
+    assert world.engine.status == {"kalshi-edge": "running", "kalshi-hedge": "stopped", "replicator-btc": "stopped"}
     assert set(STRATEGY_TYPES) == {"kalshi_edge", "replicator", "kalshi_delta_hedge"}
 
     created = world.engine.create_strategy("kalshi_edge", "Fat tails", {"model": "student_t"})

@@ -17,10 +17,12 @@ seeds:
   - id: kalshi-hedge
     type: kalshi_delta_hedge
     name: "Kalshi delta hedge · futures"
-    autostart: true
+    autostart: false          # off by default: hedging a $25 binary takes ~$5,000 of futures, and the
+                              # round-trip fee (about $5) is usually more than the trade's edge
     params:
       hedge_ratio: 1.0
-      band_usd: 75
+      band_usd: 250
+      ignore_last_seconds: 300
       max_notional_usd: 5000
 
   - id: replicator-btc

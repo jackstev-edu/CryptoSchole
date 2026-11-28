@@ -218,7 +218,7 @@ class FakeCtx:
     def futures_position(self, symbol: str) -> float:
         return self.fut.get(symbol, 0.0)
 
-    def kalshi_delta(self, asset: str) -> float:
+    def kalshi_delta(self, asset: str, ignore_last_seconds: float = 0.0) -> float:
         return self.delta.get(asset, 0.0)
 
     def spot_fee_rate(self) -> float:

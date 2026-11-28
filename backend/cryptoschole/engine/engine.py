@@ -89,14 +89,15 @@ class LiveContext:
     def kalshi_cash(self) -> float:
         return float(self.e.portfolio.cash())
 
-    def kalshi_delta(self, asset: str) -> float:
+    def kalshi_delta(self, asset: str, ignore_last_seconds: float = 0.0) -> float:
         """Net delta of open Kalshi positions in coins: Σ ± qty × binary delta."""
         total = 0.0
+        now = clock.now()
         for pos in self.e.portfolio.positions():
             if pos.asset != asset:
                 continue
             market = self.e.kalshi.find(pos.symbol)
-            if market is None or not market.is_open:
+            if market is None or not market.is_open or market.close_ts - now <= ignore_last_seconds:
                 continue
             quote = self.quote(market)
             if quote is None or quote.greeks is None:
@@ -729,6 +730,6 @@ def default_seeds() -> list[StrategySeed]:
     """Strategies created on first launch when config/strategies.yaml is absent."""
     return [
         StrategySeed(id="kalshi-edge", type="kalshi_edge", name="Kalshi edge · lognormal", autostart=True, params={}),
-        StrategySeed(id="kalshi-hedge", type="kalshi_delta_hedge", name="Kalshi delta hedge · futures", autostart=True, params={}),
+        StrategySeed(id="kalshi-hedge", type="kalshi_delta_hedge", name="Kalshi delta hedge · futures", autostart=False, params={}),
         StrategySeed(id="replicator-btc", type="replicator", name="Synthetic 24 h BTC call", autostart=False, params={}),
     ]
