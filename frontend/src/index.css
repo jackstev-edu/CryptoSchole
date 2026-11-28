@@ -121,6 +121,10 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
+  /* A grid cell must never grow to fit a wide table inside it: the table scrolls in its card instead. */
+  main .grid > * {
+    min-width: 0;
+  }
   /* numbers line up in every table and stat */
   .num,
   td,

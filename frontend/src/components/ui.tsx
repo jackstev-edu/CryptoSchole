@@ -68,14 +68,15 @@ export function Card({ className, fold, defaultOpen = false, ...props }: HTMLAtt
       <section
         data-fold={fold}
         data-open={open}
-        className={cn("rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgb(16_24_40/0.05)]", fold && !open ? "[&>*:not(header)]:hidden" : "", className)}
+        className={cn("min-w-0 rounded-xl border border-line bg-surface shadow-[0_1px_2px_rgb(16_24_40/0.05)]", fold && !open ? "[&>*:not(header)]:hidden" : "", className)}
         {...props}
       />
     </FoldContext.Provider>
   );
 }
 
-const PILL = "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors";
+// "relative" keeps the screen-reader-only label inside the button; without it the label can sit outside a scrolling table and widen the page.
+const PILL = "relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors";
 
 /** The "What is this?" button and the explanation it opens. */
 export function Explain({ open, onToggle, label = "What is this?" }: { open: boolean; onToggle: () => void; label?: string }) {

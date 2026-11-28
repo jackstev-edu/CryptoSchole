@@ -99,7 +99,7 @@ export default function Lab() {
         </label>
       </PageTitle>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader title="Inputs" action={<Segmented label="Option type" value={kind} options={[{ value: "call", label: "Call" }, { value: "put", label: "Put" }]} onChange={setKind} />} />
           <CardBody className="space-y-4">
@@ -146,7 +146,7 @@ export default function Lab() {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Binary vs vanilla: all-or-nothing bets" hint="A binary pays a flat $1 if the price finishes above the strike and nothing otherwise, so its value is simply the chance of that happening. Kalshi's contracts are binaries." />
           <CardBody>

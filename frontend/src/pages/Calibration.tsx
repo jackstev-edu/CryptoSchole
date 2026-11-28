@@ -120,7 +120,7 @@ function TradesSection({ report, title }: { report: Report; title?: string }) {
   const t = report.trades;
   const skips = Object.entries(t.skips);
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid items-start gap-4 lg:grid-cols-3">
       <Card className="lg:col-span-2">
         <CardHeader title={title ?? "Practice bets: profit and loss after fees"} hint="The running total of profit and loss from practice bets that have finished, after fees. Each step is one bet settling." />
         <CardBody>
@@ -338,7 +338,7 @@ export default function Calibration() {
       ) : (
         <>
           <VerdictCard verdict={r.verdict} />
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
             <Reliability report={r} model={model} />
             <div className="space-y-4">
               <Card>
@@ -368,7 +368,7 @@ export default function Calibration() {
               </Card>
             </div>
           </div>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid items-start gap-4 xl:grid-cols-2">
             <ScoreTable title="By time to expiry" hint="Scores at each checkpoint before expiry. Forecasts get easier (lower Brier) as expiry approaches; what matters is model versus market in the same row." model={model} groups={Object.entries(r.calibration.by_minutes).map(([m, g]) => [`T−${m} min`, g])} />
             <ScoreTable title="By series" hint="Scores per Kalshi series." model={model} groups={Object.entries(r.calibration.by_series)} />
           </div>

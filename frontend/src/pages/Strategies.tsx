@@ -287,7 +287,7 @@ export default function Strategies() {
       </Card>
       <Card fold="strategies-types">
         <CardHeader title="What each type does" />
-        <CardBody className="grid gap-4 md:grid-cols-3">
+        <CardBody className="grid items-start gap-4 md:grid-cols-3">
           {(data?.types ?? []).map((t) => (
             <div key={t.type}>
               <div className="text-[0.95rem] font-semibold text-ink">{t.label}</div>

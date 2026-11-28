@@ -136,6 +136,13 @@ test("Phone layout uses the bottom tab bar", async ({ page }) => {
   await expect(tabs).toBeVisible();
   await tabs.getByRole("link", { name: "Kalshi" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Kalshi Desk" })).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBeLessThanOrEqual(1);
+  // Measure once the tables have loaded: wide tables must scroll inside their card, never widen the page.
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await page.waitForTimeout(2500);
+  const widths = await page.evaluate(() => {
+    const main = document.querySelector("main");
+    return { page: document.documentElement.scrollWidth - document.documentElement.clientWidth, main: main ? main.scrollWidth - main.clientWidth : 0 };
+  });
+  expect(widths.page).toBeLessThanOrEqual(1);
+  expect(widths.main).toBeLessThanOrEqual(1);
 });

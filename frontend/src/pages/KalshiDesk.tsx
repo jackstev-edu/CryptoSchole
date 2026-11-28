@@ -323,7 +323,7 @@ export default function KalshiDesk() {
         <Spinner label="Loading the ladder" />
       ) : null}
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         <Card fold="kalshi-trades" defaultOpen>
           <CardHeader title="Practice trades" hint="Bets the engine would have made, filled against Kalshi's real order book. Nothing was sent to Kalshi. The Why column gives the reason in a sentence." />
           <Blotter />

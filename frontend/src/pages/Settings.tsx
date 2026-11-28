@@ -106,7 +106,7 @@ export default function SettingsPage() {
       <ErrorNote error={save.error} />
       {saveNote ? <div className="rounded-md border border-warning/40 bg-warning-bg px-3 py-2 text-sm text-ink">{saveNote}</div> : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Keys" hint="No keys are needed. If you add an optional one, it stays in the .env file on this computer: this page is only told whether a key exists, never what it is." />
           <CardBody>

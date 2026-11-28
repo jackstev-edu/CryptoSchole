@@ -36,7 +36,7 @@ function Accounts({ kraken }: { kraken: KrakenStatus }) {
   const fut = kraken.futures;
   const balances = Object.entries(spot.balances ?? {});
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader title="Spot paper account" hint="A practice account for buying and selling the coins themselves at live prices. Each trade pays a 0.26% fee, as it would on the real exchange. The replicator trades here." />
         <CardBody className="space-y-4">
@@ -261,7 +261,7 @@ function Replicator({ strategies }: { strategies: StrategyView[] }) {
           {points.length < 3 ? (
             <div className="rounded-md border border-line bg-surface-2 px-3 py-4 text-center text-sm text-ink-2">Charts fill in after about a minute (a point is recorded every 15 seconds).</div>
           ) : (
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid items-start gap-4 lg:grid-cols-2">
               <div>
                 <div className="mb-1 flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-ink">Option value vs replicating portfolio</h3>
@@ -303,7 +303,7 @@ function Replicator({ strategies }: { strategies: StrategyView[] }) {
             </div>
           )}
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid items-start gap-4 lg:grid-cols-2">
             <div>
               <h3 className="mb-2 text-sm font-semibold text-ink">The Black–Scholes PDE, term by term, for this option right now</h3>
               {st.pde ? <PdeTerms pde={st.pde} /> : <div className="text-sm text-ink-3">Available while the option is live.</div>}
