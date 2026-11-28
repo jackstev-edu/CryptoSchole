@@ -5,12 +5,6 @@ setlocal EnableExtensions
 title Update CryptoSchole
 set "HERE=%~dp0"
 cd /d "%HERE%"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%scripts\install.ps1" -Update %*
-set "RC=%errorlevel%"
-if not "%RC%"=="0" (
-  echo.
-  echo   The update stopped. Read the message above, then try again.
-  echo   Press any key to close this window.
-  pause >nul
-)
-endlocal & exit /b %RC%
+rem The next line is ONE line on purpose: the update replaces this very file while it
+rem runs, and cmd reads batch files line by line. Nothing may follow it.
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%scripts\install.ps1" -Update %* || (echo. & echo   The update stopped. Read the message above, then try again. & echo   Press any key to close this window. & pause >nul) & exit /b

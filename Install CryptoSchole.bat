@@ -17,6 +17,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
+rem Everything from here to the end is ONE logical line on purpose: when this file sits
+rem inside an installed copy, the update replaces it while it runs, and cmd reads batch
+rem files line by line. Nothing may follow it.
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference='Stop';" ^
   "$extra = @{}; if ($env:CS_ARGS -match '--dry-run') { $extra['DryRun'] = $true };" ^
@@ -25,13 +28,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "try { [Net.ServicePointManager]::SecurityProtocol = 'Tls12' } catch { };" ^
   "try { $code = (Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/jackstev-edu/CryptoSchole/main/scripts/install.ps1').Content }" ^
   "catch { Write-Host '  [x] Could not reach GitHub. Check your internet connection and try again.'; exit 1 };" ^
-  "& ([scriptblock]::Create($code)) @extra; exit $LASTEXITCODE"
-set "RC=%errorlevel%"
-
-if not "%RC%"=="0" (
-  echo.
-  echo   The installer stopped. Read the message above, then run it again.
-  echo   Press any key to close this window.
-  pause >nul
-)
-endlocal & exit /b %RC%
+  "& ([scriptblock]::Create($code)) @extra; exit $LASTEXITCODE" || (echo. & echo   The installer stopped. Read the message above, then run it again. & echo   Press any key to close this window. & pause >nul) & exit /b
