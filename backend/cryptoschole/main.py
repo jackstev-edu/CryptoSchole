@@ -7,12 +7,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import structlog
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from . import __version__
 from .logging import configure_logging
-from .safety import assert_no_kraken_credentials
+from .safety import assert_no_kraken_credentials, is_cross_site
 from .settings import EnvSettings
 
 log = structlog.get_logger(__name__)
@@ -46,6 +46,17 @@ def create_app(env: EnvSettings | None = None) -> FastAPI:
             log.info("app.stopped")
 
     app = FastAPI(title="CryptoSchole", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+    @app.middleware("http")
+    async def same_site_only(request: Request, call_next):
+        """The API has no login, so do not let other websites drive it through the user's browser.
+
+        Browsers label every request with where it came from. A state-changing request that a
+        different site initiated is refused; the dashboard itself, curl and scripts are unaffected.
+        """
+        if request.method not in ("GET", "HEAD", "OPTIONS") and is_cross_site(request.headers):
+            return JSONResponse({"detail": "cross-site requests are not allowed"}, status_code=403)
+        return await call_next(request)
 
     from .api.routes import router as api_router
     from .api.ws import router as ws_router

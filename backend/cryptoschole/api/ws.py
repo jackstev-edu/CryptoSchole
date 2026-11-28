@@ -9,13 +9,15 @@ from typing import Any
 import structlog
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from ..safety import is_cross_site
+
 log = structlog.get_logger(__name__)
 router = APIRouter()
 
 #: Topics pushed to browsers. Internal-only topics are simply not listed.
 PUBLIC_TOPICS = (
     "spot", "vol", "model", "ladder", "fill", "decision", "pnl", "news", "health", "engine",
-    "strategy", "replicator", "hedge", "settlement", "kraken",
+    "strategy", "replicator", "hedge", "settlement", "kraken", "backtest",
 )  # fmt: skip
 
 
@@ -31,6 +33,11 @@ def _default(value: Any) -> Any:
 
 @router.websocket("/ws")
 async def ws_endpoint(socket: WebSocket) -> None:
+    # WebSockets are not covered by the browser's same-origin policy, so check it ourselves:
+    # another website must not be able to read the live feed from localhost.
+    if is_cross_site(socket.headers):
+        await socket.close(code=1008)
+        return
     await socket.accept()
     runtime = socket.app.state.runtime
     sub = runtime.bus.subscribe(*PUBLIC_TOPICS, maxsize=500)

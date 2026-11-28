@@ -707,7 +707,8 @@ class Engine:
         for sid in paused:
             self.pause_strategy(sid, "auto-paused: daily loss limit")
         self._log("system", "info", f"Daily loss limit hit (${-pnl:.2f} ≥ ${self.config.risk.max_daily_loss_usd:.2f}). "
-                  f"Paused {len(paused)} strategy(ies) for the rest of the UTC day.", action="risk", snapshot={"day_pnl": pnl, "paused": paused})
+                  f"Paused {len(paused)} strategy(ies). They stay paused until you start them again.", action="risk",
+                  snapshot={"day_pnl": pnl, "paused": paused})
 
     def summary(self) -> dict[str, Any]:
         return {

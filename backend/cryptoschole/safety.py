@@ -73,3 +73,22 @@ def scrub_env(env: Mapping[str, str]) -> dict[str, str]:
     when) a paper-workspace command needs it.
     """
     return {k: v for k, v in env.items() if not k.upper().startswith("KRAKEN_")}
+
+
+def is_cross_site(headers: Mapping[str, str]) -> bool:
+    """True when a browser says this request was started by a DIFFERENT site.
+
+    ``Sec-Fetch-Site`` is set by every current browser and cannot be forged by page
+    scripts. Older browsers are covered by comparing ``Origin`` with the host we were
+    reached on (directly or through a forwarding proxy such as Codespaces). Requests
+    with neither header (curl, scripts) are not browser cross-site requests.
+    """
+    site = (headers.get("sec-fetch-site") or "").lower()
+    if site:
+        return site not in ("same-origin", "none")
+    origin = headers.get("origin")
+    if not origin or origin == "null":
+        return origin == "null"
+    origin_host = origin.split("://", 1)[-1].split("/", 1)[0].lower()
+    hosts = {h.strip().lower() for h in (headers.get("host", ""), headers.get("x-forwarded-host", "")) if h.strip()}
+    return origin_host not in hosts

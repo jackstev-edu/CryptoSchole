@@ -256,3 +256,33 @@ async def test_ladder_from_a_live_world(world) -> None:
     json.dumps(ladder)
     events = routes._events(runtime)
     assert events[0]["event_ticker"] == "KXBTCD-E" and events[0]["tracked"] == 3 and "BTC · above / below" in events[0]["label"]
+
+
+def test_other_websites_cannot_drive_the_api_through_the_browser(client) -> None:
+    """No login, so cross-site state changes are refused; the dashboard, curl and scripts still work."""
+    cross = [{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}, {"Sec-Fetch-Site": "same-site"},
+             {"Origin": "https://evil.example"}, {"Origin": "null"}]
+    for headers in cross:
+        for path in ("/api/kill", "/api/engine/stop", "/api/strategies/kalshi-edge/stop"):
+            assert client.post(path, headers=headers).status_code == 403, (headers, path)
+        assert client.put("/api/settings/risk", json={"max_daily_loss_usd": 1}, headers=headers).status_code == 403
+        assert client.post("/api/paper/reset", json={"which": "all"}, headers=headers).status_code == 403
+    health = client.get("/api/health").json()
+    assert health["engine"]["kill_switch"]["engaged"] is False and health["engine"]["running"] is True  # nothing happened
+
+    # the dashboard (same origin), a forwarded host (Codespaces), and plain curl are all fine
+    assert client.post("/api/engine/stop", headers={"Sec-Fetch-Site": "same-origin", "Origin": "http://testserver"}).status_code == 200
+    assert client.post("/api/engine/start", headers={"Origin": "http://testserver"}).status_code == 200
+    assert client.post("/api/engine/stop", headers={"Origin": "https://abc-8787.app.github.dev", "X-Forwarded-Host": "abc-8787.app.github.dev"}).status_code == 200
+    assert client.post("/api/engine/start").status_code == 200
+    assert client.get("/api/state", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200  # reads are protected by the browser's own CORS rules
+
+
+def test_other_websites_cannot_read_the_live_feed(client) -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    with pytest.raises(WebSocketDisconnect):
+        with client.websocket_connect("/ws", headers={"Origin": "https://evil.example"}) as ws:
+            ws.receive_text()
+    with client.websocket_connect("/ws", headers={"Origin": "http://testserver"}) as ws:
+        assert json.loads(ws.receive_text())["topic"] == "hello"
