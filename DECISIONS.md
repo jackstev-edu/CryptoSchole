@@ -98,3 +98,81 @@ Facts were checked against the live APIs on **28 Nov 2026**.
   Router 8: `typescript-eslint` does not yet support TS ≥ 6.1.
 - **Playwright smoke tests run against the real container** (in CI, after the
   health check) instead of against mocks, so they prove the shipped image works.
+
+## Decisions made while building and watching it run
+
+**Modelling**
+
+- **Two EWMA decays.** The brief's λ = 0.94 is applied to 1-minute returns. On
+  1-second returns 0.94 would remember about 16 seconds, which is noise, so that
+  estimator has its own `ewma_lambda_1s` (default 0.995). Both are configurable.
+- **Strike types are exact.** Kalshi rounds the settlement value to cents, so
+  "above 59,199.99" means the raw average is ≥ 59,199.995. Every strike type is
+  mapped to a real-valued interval with half-tick shifts; adjacent contracts of an
+  event then sum to exactly 1 (tested).
+- **15-minute contracts** have four strike states: *known* (Kalshi published it),
+  *estimated* (window over, use our own average), *forming* (inside the starting
+  window; partial observation, with the covariance between the two averages), and
+  *future* (variance σ²(D − w/3)). The strategy only trades the *known* state.
+- **Fee per order.** Fills at several price levels are summed exactly and rounded up
+  to the cent once per order, which is what Kalshi's per-order accumulator converges to.
+- **Whalley–Wilmott band** uses the position's gamma (Q·Γ), and the default risk
+  aversion is 1.0 per dollar; the first default made the band wider than the whole
+  position, so nothing ever rebalanced (caught by a test).
+- **The replicator's hedging error includes the final liquidation**, so
+  error ≈ −gamma P&L − fees holds to the end (tested on simulated paths).
+- **Verdict tone.** Worse calibration with positive P&L (or the reverse) is shown as
+  mixed, not as a verdict either way, and anything under 100 observations is
+  labelled as noise.
+
+**Engine**
+
+- **Checkpoints are measurements.** They are recorded whether or not the engine is
+  trading, and scored when Kalshi publishes results.
+- **Kelly sizes against available cash**, and the order may walk deeper into the book
+  only while each level still leaves the minimum edge.
+- **Maker orders** (shadow) are limit buys only, filled when a later public trade
+  prints strictly through the price, up to the size that printed.
+- **The delta hedge is off by default.** Watching it live: a $25 fifteen-minute
+  contract had a delta worth about $11,000 of BTC, the hedge was capped at $5,000,
+  and its round-trip fee was several times the trade's edge. It also ignores
+  contracts in their last five minutes, where delta spikes and reverses.
+- **At least nine strikes are tracked per event** even when vol is low; ±4σ alone
+  left three or four rows in the ladder on a quiet afternoon.
+- **Orphan recovery.** Restarting the container while positions were open showed
+  that events which expire during downtime are never rediscovered (they are no
+  longer "open"). Tickers with open positions or unscored checkpoints are now
+  looked up directly and settled.
+- **Kraken orders run as background tasks.** Each `kraken-cli` call takes one to
+  three seconds, so they must not hold up evaluation of the Kalshi book.
+- **Clock-bound defaults.** Timestamps are read through `clock.now()` at call time
+  everywhere, so the simulated clock in backtests and tests is always honoured
+  (two bugs of this kind were found by tests).
+
+**Backtest**
+
+- Runs in a **separate process** with a simulated clock, building the same `Engine`,
+  strategy classes, risk manager and shadow-fill adapter as live. Replayed markets
+  have their results stripped until settlement time (tested).
+- Kraken's public REST history gives about 12 hours of 1-minute bars, which bounds
+  how far back a backtest can go. Results carry a "bar data, optimistic fills" label.
+
+**Product and interface**
+
+- **The dashboard binds to 127.0.0.1.** The API has no login, so it is not exposed
+  to the network unless `CRYPTOSCHOLE_BIND=0.0.0.0` is set.
+- **Chart colours** are a validated colour-blind-safe set (blue = model, orange =
+  market, aqua = Student-t); gains and losses always carry ▲/▼ as well as colour;
+  health dots differ in shape as well as colour. Equity is plotted as P&L since each
+  account's start so three accounts of different size share one axis.
+- **Sentiment tagging** (optional, off) defaults to `claude-opus-5-5`; a smaller
+  model such as `claude-haiku-5-5` is far cheaper for this job and can be set in
+  `config/news.yaml`. The SDK is included in the image so that turning the feature
+  on needs no rebuild. Only headline text is ever sent.
+- **No license file.** Choosing a license is the repository owner's decision.
+- **`npm test` goes through a small wrapper** because vitest loads itself twice when
+  the working directory has a lower-case drive letter (`c:\…`), which VS Code
+  terminals on Windows often use.
+- **Kalshi demo mode was not exercised against the live demo exchange** (no demo key
+  was available during the build). Its request shapes, signing, fill handling and
+  the WebSocket book with gap resync are unit-tested against the documented formats.
