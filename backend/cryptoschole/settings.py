@@ -80,7 +80,7 @@ class _Model(BaseModel):
 class KalshiPollConfig(_Model):
     books_seconds: float = Field(4.0, ge=1.0, description="Order-book poll interval for near-the-money strikes.")
     markets_seconds: float = Field(45.0, ge=10.0, description="Full strike-list refresh interval per event.")
-    discovery_seconds: float = Field(300.0, ge=30.0, description="How often to look for new events and series.")
+    discovery_seconds: float = Field(60.0, ge=15.0, description="How often to look for new events and series.")
     settlements_seconds: float = Field(20.0, ge=5.0, description="How often to check closed events for results.")
     trades_seconds: float = Field(5.0, ge=1.0, description="Trade-print poll interval (only while maker orders rest).")
 
@@ -135,7 +135,8 @@ class RealizedWeights(_Model):
 class VolConfig(_Model):
     implied_weight: float = Field(0.5, ge=0, le=1, description="Weight on Deribit DVOL when time to expiry is long.")
     implied_full_weight_tau_hours: float = Field(4.0, gt=0, description="At or beyond this horizon DVOL gets its full weight; it fades linearly to zero as expiry approaches.")
-    ewma_lambda: float = Field(0.94, gt=0, lt=1)
+    ewma_lambda: float = Field(0.94, gt=0, lt=1, description="EWMA decay on 1-minute log returns (RiskMetrics default).")
+    ewma_lambda_1s: float = Field(0.995, gt=0, lt=1, description="EWMA decay on 1-second log returns. 0.94 would remember only ~16 seconds.")
     realized_weights: RealizedWeights = RealizedWeights()
     ohlc_window_bars: int = Field(120, ge=10, le=720, description="1-minute bars used by Parkinson / Garman–Klass.")
     floor: float = Field(0.05, gt=0, description="Lowest annualized vol the engine will use.")

@@ -24,7 +24,7 @@ kalshi:
   poll:
     books_seconds: 4         # Kalshi caches public responses for ~5 s; faster polling gains nothing
     markets_seconds: 45
-    discovery_seconds: 300
+    discovery_seconds: 60      # cheap /events calls; finds the next hourly as soon as it opens
     settlements_seconds: 20
     trades_seconds: 5
 
@@ -50,7 +50,8 @@ pricing:
 vol:
   implied_weight: 0.5                  # DVOL weight at long horizons
   implied_full_weight_tau_hours: 4     # DVOL fades linearly to 0 as expiry approaches
-  ewma_lambda: 0.94
+  ewma_lambda: 0.94                    # decay on 1-minute returns
+  ewma_lambda_1s: 0.995                # decay on 1-second returns (0.94 would remember only ~16 s)
   realized_weights: {ewma_1s: 0.2, ewma_1m: 0.4, parkinson: 0.2, garman_klass: 0.2}
   ohlc_window_bars: 120
   floor: 0.05
