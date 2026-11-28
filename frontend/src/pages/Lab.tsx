@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartTip, axisProps, useChartTheme } from "@/components/charts";
-import { Card, CardBody, CardHeader, Hint, Legend, Metric, PageTitle, Segmented, Slider, Switch } from "@/components/ui";
+import { Card, CardBody, CardHeader, Hint, Legend, Metric, More, PageTitle, Segmented, Slider, Switch } from "@/components/ui";
 import { type LabLive, api } from "@/lib/api";
 import { type OptionKind, binary, greeks, linspace, pdeTerms, price, probAboveAveraged } from "@/lib/bs";
 import { cents, num, pct, sci, usd } from "@/lib/format";
@@ -115,7 +115,7 @@ export default function Lab() {
         <Card className="lg:col-span-2">
           <CardHeader title={`Vanilla ${kind}: price and Greeks`} hint="A plain (vanilla) call pays the amount by which the final price is above the strike, or nothing. A put pays the amount by which it is below. The chart shows the option's value today across a range of prices." />
           <CardBody>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
               <Metric label="Price V" hint="Black–Scholes value of the option today.">{usd(g.price)}</Metric>
               <Metric label="Delta Δ" hint="∂V/∂S: how many dollars the option gains per $1 rise in the coin. Also the number of coins that hedges one option.">{g.delta.toFixed(4)}</Metric>
               <Metric label="Gamma Γ" hint="∂²V/∂S²: how fast delta changes as the coin moves. High gamma means the hedge needs frequent adjustment.">{sci(g.gamma)}</Metric>
@@ -139,9 +139,12 @@ export default function Lab() {
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <Caption>
-              <b className="text-ink">For a controls engineer:</b> the dashed line is the boundary condition at expiry; the solid line is that kinked payoff diffused backward in time, exactly like a temperature profile smoothing out under the heat equation. σ²τ plays the role of diffusivity × time, so more volatility or more time both round the kink further. Delta is the slope of the solid line at the spot marker, and gamma is its curvature.
-            </Caption>
+            <Caption>The dashed line is what the option pays on its last day. The solid line is what it is worth today: the same shape with the corner smoothed off, because the price still has time to move.</Caption>
+            <More label="the engineering view" className="mt-3">
+              <Caption>
+                <b className="text-ink">For a controls engineer:</b> the dashed line is the boundary condition at expiry; the solid line is that kinked payoff diffused backward in time, exactly like a temperature profile smoothing out under the heat equation. σ²τ plays the role of diffusivity × time, so more volatility or more time both round the kink further. Delta is the slope of the solid line at the spot marker, and gamma is its curvature.
+              </Caption>
+            </More>
           </CardBody>
         </Card>
       </div>
@@ -173,9 +176,12 @@ export default function Lab() {
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <Caption>
-              The binary's price is a smoothed step: it <i>is</i> a probability, N(d₂). The vanilla call's delta, N(d₁), is the same kind of S-curve shifted slightly, because a call is a stack of binaries at every strike above K. As τ → 0 both collapse onto the step, and the binary's delta turns into a spike at K, which is why the engine clamps Greeks near expiry and why hedging a short-dated binary is expensive.
-            </Caption>
+            <Caption>An all-or-nothing bet is worth the chance that it pays. Far below the strike that is near 0%, far above it is near 100%, and it climbs fastest right at the strike.</Caption>
+            <More label="how this links to delta" className="mt-3">
+              <Caption>
+                The binary's price is a smoothed step: it <i>is</i> a probability, N(d₂). The vanilla call's delta, N(d₁), is the same kind of S-curve shifted slightly, because a call is a stack of binaries at every strike above K. As τ → 0 both collapse onto the step, and the binary's delta turns into a spike at K, which is why the engine clamps Greeks near expiry and why hedging a short-dated binary is expensive.
+              </Caption>
+            </More>
           </CardBody>
         </Card>
 
