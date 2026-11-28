@@ -131,6 +131,59 @@ async def test_position_limit_from_risk_config_caps_the_strategy(world) -> None:
     assert "position limit" in decision.why and world.portfolio.positions() == []
 
 
+async def test_event_cap_holds_across_ticks_and_counts_resting_bids(world) -> None:
+    for strike, bid, ask in ((58989.99, "0.4100", "0.4200"), (58999.99, "0.4000", "0.4100"), (59009.99, "0.3900", "0.4000")):
+        world.add_market(strike, bid, ask)
+    await world.ready_kraken()
+    world.engine.create_strategy("kalshi_edge", "Edge", {"max_orders_per_tick": 5}, strategy_id="edge", status="running")
+    for _ in range(4):
+        await world.engine.tick()
+        await settle_tasks(world.engine)
+        world.clock.advance(40)
+        for market in world.event.markets.values():
+            market.book.ts = world.clock()
+    positions = world.portfolio.positions()
+    # two full stakes, then the third strike only gets the few dollars left under the cap: not 3 × $25
+    assert len(positions) == 3 and 45.0 < sum(float(p.cost) for p in positions) <= 50.0
+    assert world.decisions(status="rejected") == []  # the strategy sizes inside the cap instead of being refused
+    totals, keys = world.engine.event_exposure("KXBTCD-E-T59009.99")
+    assert set(totals) == {"BTC 2027-01-15 08:30Z"} and keys["KXBTCD-E-T59009.99"] == "BTC 2027-01-15 08:30Z"
+    assert totals["BTC 2027-01-15 08:30Z"] == pytest.approx(sum(float(p.cost) for p in positions))
+
+    # an order the strategy did not size (or a second strategy) is refused by the risk manager itself
+    extra = OrderIntent(strategy_id="other", venue=KALSHI, symbol="KXBTCD-E-T59009.99", action="buy", side="yes", qty=Dec("30"),
+                        order_type="limit", limit_price=Dec("0.40"), ref_price=0.40, ages={"spot": 1.0})
+    decision = await world.engine.submit(extra)
+    assert decision.status == "rejected" and "event limit" in decision.why
+
+    # a resting bid counts toward the event before it fills
+    world.config.risk.kalshi.max_exposure_per_event_usd = 500
+    resting = OrderIntent(strategy_id="other", venue=KALSHI, symbol="KXBTCD-E-T59009.99", action="buy", side="yes", qty=Dec("20"),
+                          order_type="limit", limit_price=Dec("0.30"), post_only=True, ttl_seconds=60, ref_price=0.30, ages={"spot": 1.0})
+    before = world.engine.event_exposure()[0]["BTC 2027-01-15 08:30Z"]
+    assert (await world.engine.submit(resting)).status == "placed"
+    assert world.engine.event_exposure()[0]["BTC 2027-01-15 08:30Z"] == pytest.approx(before + 6.0)
+
+
+async def test_hedge_gate_leaves_out_short_dated_and_high_gamma_positions(world) -> None:
+    world.add_market(58999.99, "0.4000", "0.4100")
+    await world.ready_kraken()
+    world.engine.create_strategy("kalshi_edge", "Edge", {}, strategy_id="edge", status="running")
+    await world.engine.tick()
+    await settle_tasks(world.engine)
+    (pos,) = world.portfolio.positions()
+    ctx = world.engine.ctx
+    ctx.begin_tick()
+    full = ctx.kalshi_delta("BTC")
+    assert full > 0
+    assert ctx.kalshi_delta("BTC", 300.0, None) == pytest.approx(full)  # 30 minutes to run: outside the last five
+    assert ctx.kalshi_delta("BTC", 1800.0, None) == 0.0  # not MORE than 30 minutes to run: left unhedged
+    quote = ctx.quote(world.kalshi.find(pos.symbol))
+    swing = abs(float(pos.qty) * quote.greeks.gamma) * quote.spot**2 * 0.01  # dollars of delta per 1% move
+    assert ctx.kalshi_delta("BTC", 300.0, swing * 1.01) == pytest.approx(full)
+    assert ctx.kalshi_delta("BTC", 300.0, swing * 0.99) == 0.0
+
+
 async def test_unfilled_orders_are_recorded_and_can_be_retried(world) -> None:
     market = world.add_market(58999.99, "0.4000", "0.4100")
     await world.ready_kraken()
@@ -160,7 +213,8 @@ async def test_kalshi_position_is_delta_hedged_with_futures_and_unwound_at_settl
     market = world.add_market(58999.99, "0.4000", "0.4100")
     await world.ready_kraken()
     world.engine.create_strategy("kalshi_edge", "Edge", {}, strategy_id="edge", status="running")
-    world.engine.create_strategy("kalshi_delta_hedge", "Hedge", {"band_usd": 10, "max_notional_usd": 8000}, strategy_id="hedge", status="running")
+    world.engine.create_strategy("kalshi_delta_hedge", "Hedge", {"band_usd": 10, "max_notional_usd": 8000, "ignore_last_seconds": 300, "max_gamma_usd_per_pct": None},
+                                 strategy_id="hedge", status="running")
     await world.engine.tick()  # edge buys YES; the hedge may already see it
     await settle_tasks(world.engine)
     await world.engine.tick()

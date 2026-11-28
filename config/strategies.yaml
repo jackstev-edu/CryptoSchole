@@ -22,7 +22,8 @@ seeds:
     params:
       hedge_ratio: 1.0
       band_usd: 250
-      ignore_last_seconds: 300
+      ignore_last_seconds: 1800     # only hedge contracts with more than 30 minutes to run
+      max_gamma_usd_per_pct: 2500   # ...and whose delta moves less than $2,500 per 1% move in the coin
       max_notional_usd: 5000
 
   - id: replicator-btc

@@ -53,8 +53,8 @@ Facts were checked against the live APIs on **28 Nov 2026**.
   a restart it registers a one-time `RunOnce` entry so the launch resumes by itself.
   We do **not** pass `--accept-license` for the user; accepting Docker's terms stays
   their own click.
-- **Ready-made image.** CI publishes `ghcr.io/jackstev-edu/cryptoschole:latest`
-  (amd64 + arm64) on every green push to `main`. An *installed* copy downloads it
+- **Ready-made image.** Each release publishes `ghcr.io/jackstev-edu/cryptoschole:vX.Y.Z`
+  (amd64 + arm64). An *installed* copy downloads the one for its own version
   (~300 MB, about a minute) instead of building (~1 GB of downloads, several
   minutes). This deviates from the brief's literal `docker compose up -d --build`:
   - inside a **git clone** the launcher still builds from source (`--build`), so
@@ -122,8 +122,8 @@ Facts were checked against the live APIs on **28 Nov 2026**.
 - **The replicator's hedging error includes the final liquidation**, so
   error ≈ −gamma P&L − fees holds to the end (tested on simulated paths).
 - **Verdict tone.** Worse calibration with positive P&L (or the reverse) is shown as
-  mixed, not as a verdict either way, and anything under 100 observations is
-  labelled as noise.
+  mixed, not as a verdict either way. "Better" or "worse" is only claimed when the
+  evidence supports it (see "Changes after the independent review" below).
 
 **Engine**
 
@@ -135,8 +135,8 @@ Facts were checked against the live APIs on **28 Nov 2026**.
   prints strictly through the price, up to the size that printed.
 - **The delta hedge is off by default.** Watching it live: a $25 fifteen-minute
   contract had a delta worth about $11,000 of BTC, the hedge was capped at $5,000,
-  and its round-trip fee was several times the trade's edge. It also ignores
-  contracts in their last five minutes, where delta spikes and reverses.
+  and its round-trip fee was several times the trade's edge. Since v0.2 it only
+  hedges positions with more than 30 minutes to run and a modest gamma.
 - **At least nine strikes are tracked per event** even when vol is low; ±4σ alone
   left three or four rows in the ladder on a quiet afternoon.
 - **Orphan recovery.** Restarting the container while positions were open showed
@@ -165,9 +165,9 @@ Facts were checked against the live APIs on **28 Nov 2026**.
   market, aqua = Student-t); gains and losses always carry ▲/▼ as well as colour;
   health dots differ in shape as well as colour. Equity is plotted as P&L since each
   account's start so three accounts of different size share one axis.
-- **Sentiment tagging** (optional, off) defaults to `claude-opus-5-5`; a smaller
-  model such as `claude-haiku-5-5` is far cheaper for this job and can be set in
-  `config/news.yaml`. The SDK is included in the image so that turning the feature
+- **Sentiment tagging** (optional, off) defaults to `claude-haiku-5-5`: labelling a
+  headline is a small job, so the smallest model is the default. Any Claude model id
+  can be set in `config/news.yaml`. The SDK is included in the image so that turning the feature
   on needs no rebuild. Only headline text is ever sent.
 - **No license file.** Choosing a license is the repository owner's decision.
 - **`npm test` goes through a small wrapper** because vitest loads itself twice when
@@ -176,3 +176,72 @@ Facts were checked against the live APIs on **28 Nov 2026**.
 - **Kalshi demo mode was not exercised against the live demo exchange** (no demo key
   was available during the build). Its request shapes, signing, fill handling and
   the WebSocket book with gap resync are unit-tested against the documented formats.
+
+## Changes after the independent review (v0.2.0)
+
+An independent review of v0.1.0 found no safety problems and six things to improve.
+What was done about each, and where the review was not followed to the letter:
+
+1. **Correlated bets were sized as if independent.** Fixed. A new risk limit,
+   `kalshi.max_exposure_per_event_usd` (default $50), caps the total cost of contracts
+   on one coin that settle at the same time, and the edge strategy sizes inside it
+   (best edge first, sharing what is left) instead of being refused. The key is
+   *coin + settlement minute*, not Kalshi's event ticker, because the above/below
+   ladder and the range ladder for the same hour are separate Kalshi events that pay
+   off on the same number. Resting bids count toward it. Not covered: neighbouring
+   hours, and BTC against ETH.
+2. **The verdict counted checkpoints, not independent observations.** Fixed. The
+   card reports settlement times and a paired cluster bootstrap of the Brier
+   difference (2,000 resamples of whole settlement times, fixed seed). It says
+   "better" or "worse" only with at least 20 settlement times and a 95% interval
+   that excludes zero; otherwise "too early to judge" or "cannot be told apart".
+   Clusters are settlement *minutes* rather than event tickers, which is stricter
+   than the review asked: BTC and ETH contracts settling together share one draw.
+3. **Delta hedge.** Kept (the brief asks for it), still off by default, now gated:
+   only positions with more than 30 minutes to expiry and with less than $2,500 of
+   delta change per 1% move in the coin are hedged. Both are strategy parameters.
+4. **Final-minute averaging used a continuous approximation.** Changed to the exact
+   discrete sums, with one departure from the review. The review's
+   `k(k+1)(2k+1)/6` assumes the last print falls on the close. Kalshi's rule text
+   reads "the sixty seconds … before" the close, and the app's own settlement proxy
+   already averages `[close − 60 s, close)`, so the default puts the last print one
+   second *before* the close. Under that reading the discrete variance at 30 s to go
+   is about 5% *below* the continuous formula, not above it. The continuous formula
+   sits exactly between the two readings. Which one is right is not settled by
+   anything public that was found; it is one config value
+   (`averaging_last_print_offset_seconds`: 1 = before the close, 0 = on it), both
+   are tested against Monte Carlo, and the effect is confined to the last minute,
+   where the strategy does not open positions.
+5. **The installer tracked `main` and `:latest`.** Fixed. Installers resolve the
+   newest *release*; the copies attached to a release are stamped with its tag;
+   `docker-compose.yml` names the image of its own version. `scripts/version.py`
+   keeps the eight copies of the version number in step, CI fails if they drift, and
+   the Release workflow refuses a tag that does not match. CI still publishes
+   `:latest` from `main` as a development image; installed copies do not use it.
+6. **Housekeeping.** The sentiment model default is `claude-haiku-5-5`. The restart
+   policy is unchanged (a week-long run should survive a reboot) but is now
+   documented and switchable with `CRYPTOSCHOLE_RESTART`. The image no longer
+   carries an MIT licence label, because the repository has no licence yet; that
+   choice remains the owner's.
+
+## Dashboard (v0.2.0)
+
+Requested by the owner: friendlier for a high-school classroom, larger type, lighter
+colours, classic red/green, and dense information behind buttons.
+
+- **One number scales the app.** Everything is sized in rem and the root is 18px
+  (16.5px on phones), with every text style moved up one step.
+- **Light theme is the default** (soft blue-grey page, white cards). The dark theme
+  is still one click away. The saved-theme key changed so an earlier dark choice does
+  not hide the new default.
+- **Up is green, down is red**, always with ▲ / ▼ so it never depends on colour
+  alone. Chart series colours are unchanged: they were validated on a white surface,
+  and cards are still white.
+- **Explanations are buttons, not hover tips.** Every card's hint is a "What is
+  this?" button that opens a plain-English note in place; every page has "How to read
+  this page". Hover tooltips do not work on a projector or a phone.
+- **Detail is folded away.** Dense tables (the strike ladder, score breakdowns,
+  futures account, data-feed status, fills) sit behind Show / Hide and remember the
+  reader's choice on that computer. Page and card names changed to plain words; the
+  technical term is kept in the explanation so it can still be looked up.
+

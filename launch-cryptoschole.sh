@@ -174,7 +174,7 @@ fi
 echo
 started=0
 if [ "$SOURCE" = pull ]; then
-  say "[..] Downloading the newest CryptoSchole (about 300 MB the first time, seconds after that)"
+  say "[..] Downloading CryptoSchole (about 300 MB the first time, seconds after that)"
   echo
   if docker compose pull; then
     docker compose up -d --no-build && started=1

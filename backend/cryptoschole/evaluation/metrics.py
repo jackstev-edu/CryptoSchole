@@ -4,7 +4,9 @@
 * Reliability diagram: predicted probability vs realized frequency, 10 bins, Wilson bands.
 * Would-be trade P&L: equity curve after fees, hit rate, edge at entry vs realized,
   max drawdown, Sharpe on daily P&L.
-* A plain-English verdict that does not hide bad results.
+* Significance: checkpoints that settle together are one observation, not many. The Brier
+  difference (model − market) gets a 95% interval from a bootstrap over whole settlement times.
+* A plain-English verdict that does not hide bad results, and does not call noise a result.
 """
 
 from __future__ import annotations
@@ -16,7 +18,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+import numpy as np
+
 EPS = 1e-6
+#: Fewer independent settlement times than this and no verdict is given, whatever the interval says.
+MIN_SETTLEMENTS = 20
+BOOTSTRAP_RESAMPLES = 2000
 
 
 def brier(probs: Sequence[float], outcomes: Sequence[int]) -> float | None:
@@ -77,6 +84,13 @@ class Scored:
     p_student_t: float
     p_market: float | None
     asset: str = ""
+    event: str = ""  # Kalshi event ticker
+    close_ts: float = 0.0  # when the market settles
+
+    @property
+    def settlement(self) -> str | None:
+        """Everything settling in the same minute rides on the same price move (BTC and ETH included)."""
+        return f"{round(self.close_ts / 60) * 60:.0f}" if self.close_ts else (self.event or None)
 
 
 MODELS = ("lognormal", "student_t", "market")
@@ -90,11 +104,55 @@ def score_group(rows: Sequence[Scored]) -> dict[str, Any]:
     """Brier / log loss for each model on the SAME rows (only those with a market mid)."""
     comparable = [r for r in rows if r.p_market is not None]
     outcomes = [r.outcome for r in comparable]
-    result: dict[str, Any] = {"n": len(comparable), "n_all": len(rows), "yes_rate": sum(outcomes) / len(outcomes) if outcomes else None}
+    result: dict[str, Any] = {"n": len(comparable), "n_all": len(rows), "yes_rate": sum(outcomes) / len(outcomes) if outcomes else None,
+                              "events": len({r.event for r in comparable if r.event}),
+                              "settlements": len(_clusters(comparable))}
     for model in MODELS:
         probs = [_prob(r, model) for r in comparable]
         result[model] = {"brier": brier(probs, outcomes), "log_loss": log_loss(probs, outcomes)}
     return result
+
+
+def _clusters(rows: Sequence[Scored]) -> dict[str, list[Scored]]:
+    """Rows grouped by settlement time. A row with no settlement information is its own group."""
+    groups: dict[str, list[Scored]] = defaultdict(list)
+    for i, row in enumerate(rows):
+        groups[row.settlement or f"row-{i}"].append(row)
+    return groups
+
+
+def significance(rows: Sequence[Scored], model: str = "lognormal", *, resamples: int = BOOTSTRAP_RESAMPLES, seed: int = 20261128) -> dict[str, Any]:
+    """Is the Brier difference (model − market) distinguishable from zero?
+
+    Five checkpoints per market and many strikes per event all hang on one price path, so
+    counting rows overstates the evidence. This is a paired cluster bootstrap: whole
+    settlement times are resampled with replacement, keeping each one's model and market
+    errors together, and the difference is recomputed each time (a ratio of sums, so big
+    settlements weigh more). Negative means the model was better. The seed is fixed so the
+    card does not flicker between refreshes.
+    """
+    comparable = [r for r in rows if r.p_market is not None]
+    groups = _clusters(comparable)
+    out: dict[str, Any] = {
+        "n": len(comparable), "events": len({r.event for r in comparable if r.event}), "settlements": len(groups),
+        "min_settlements": MIN_SETTLEMENTS, "enough": len(groups) >= MIN_SETTLEMENTS, "resamples": resamples,
+        "diff": None, "ci_low": None, "ci_high": None, "significant": False,
+    }
+    if not comparable:
+        return out
+    sums = np.array([sum((_prob(r, model) - r.outcome) ** 2 - (r.p_market - r.outcome) ** 2 for r in g) for g in groups.values()])
+    counts = np.array([len(g) for g in groups.values()], dtype=float)
+    out["diff"] = float(sums.sum() / counts.sum())
+    if len(groups) >= 2:
+        rng = np.random.default_rng(seed)
+        slices = []
+        for _ in range(max(1, resamples // 250)):  # in slices, so memory stays small with thousands of settlements
+            pick = rng.integers(0, len(groups), size=(250, len(groups)))
+            slices.append(sums[pick].sum(axis=1) / counts[pick].sum(axis=1))
+        stats = np.concatenate(slices)
+        out["ci_low"], out["ci_high"] = (float(x) for x in np.percentile(stats, [2.5, 97.5]))
+        out["significant"] = bool(out["enough"] and (out["ci_low"] > 0 or out["ci_high"] < 0))
+    return out
 
 
 def calibration_report(rows: Sequence[Scored], model: str = "lognormal") -> dict[str, Any]:
@@ -108,6 +166,7 @@ def calibration_report(rows: Sequence[Scored], model: str = "lognormal") -> dict
     return {
         "model": model,
         "overall": score_group(rows),
+        "significance": significance(rows, model),
         "by_series": {k: score_group(v) for k, v in sorted(by_series.items())},
         "by_minutes": {str(int(k) if float(k).is_integer() else k): score_group(v) for k, v in sorted(by_minutes.items(), reverse=True)},
         "reliability": {
@@ -188,38 +247,50 @@ def trade_report(trades: Iterable[ClosedTrade], skips: dict[str, int] | None = N
 
 
 def verdict(calibration: dict[str, Any], trades: dict[str, Any], model: str = "lognormal") -> dict[str, str]:
-    """Plain-English summary card. Says so when the model is worse than the market."""
+    """Plain-English summary card. Says so when the model is worse than the market, and when nobody can tell yet.
+
+    The claim "better" or "worse" is only made when the 95% interval of the Brier difference,
+    resampled over whole settlement times, excludes zero and there are enough of them.
+    """
     overall = calibration["overall"]
     n = overall["n"]
     names = {"lognormal": "lognormal model", "student_t": "Student-t model", "market": "market mid"}
     if n == 0:
         return {"tone": "neutral", "headline": "No settled markets yet.",
                 "detail": "Leave the engine running. Hourly contracts settle on the hour and results appear here a few minutes later."}
+    sig = calibration.get("significance") or significance([], model)
     b_model, b_market = overall[model]["brier"], overall["market"]["brier"]
-    markets = "market" if n == 1 else "markets"
-    if abs(b_model - b_market) < 0.0005:
-        comparison, tone = f"the {names[model]} was as well calibrated as the market", "neutral"
-    elif b_model < b_market:
-        comparison, tone = f"the {names[model]} was better calibrated than the market", "good"
+    groups = sig["settlements"]
+    times = f"{groups} settlement time{'s' if groups != 1 else ''}"
+    checkpoints = f"{n} checkpoint{'s' if n != 1 else ''}"
+    scores = f"Brier {b_model:.3f} vs {b_market:.3f}"
+    interval = ""
+    if sig["ci_low"] is not None:
+        interval = f"Difference (model − market) {sig['diff']:+.3f}, 95% interval {sig['ci_low']:+.3f} to {sig['ci_high']:+.3f}"
+    tone = "neutral"
+    if not sig["enough"]:
+        headline = f"Too early to judge: {times} so far, and at least {sig['min_settlements']} are needed."
+        lead = "ahead of" if b_model < b_market - 0.0005 else "behind" if b_model > b_market + 0.0005 else "level with"
+        detail = (f"So far the {names[model]} is {lead} the market ({scores}, lower is better) on {checkpoints}. Checkpoints that settle "
+                  f"together rise and fall together, so they count as {groups} independent observation{'s' if groups != 1 else ''}, not {n}.")
+    elif sig["significant"]:
+        better = sig["diff"] < 0
+        tone = "good" if better else "bad"
+        headline = (f"Over {times} ({checkpoints}), the {names[model]} was {'better' if better else 'less'} calibrated than the market ({scores}).")
+        detail = f"{interval}: it excludes zero, so this is unlikely to be chance."
     else:
-        comparison, tone = f"the {names[model]} was less calibrated than the market", "bad"
-    headline = f"Over {n} settled checkpoint{'s' if n != 1 else ''} on {markets}, {comparison} (Brier {b_model:.3f} vs {b_market:.3f})."
+        headline = f"Over {times} ({checkpoints}), the {names[model]} and the market cannot be told apart ({scores})."
+        detail = f"{interval}: it includes zero, so the gap could be chance."
     if trades["n"] == 0:
-        detail = "No would-be trades have settled yet."
+        detail += " No would-be trades have settled yet."
     else:
         pnl = trades["pnl"]
         sign = "+" if pnl >= 0 else "−"
-        detail = f"Simulated P&L after fees: {sign}${abs(pnl):,.2f} on {trades['n']} settled trade{'s' if trades['n'] != 1 else ''}"
+        detail += f" Simulated P&L after fees: {sign}${abs(pnl):,.2f} on {trades['n']} settled trade{'s' if trades['n'] != 1 else ''}"
         if trades["hit_rate"] is not None:
             detail += f" ({trades['hit_rate'] * 100:.0f}% won)"
         detail += "."
         # calibration and P&L pointing in different directions is a mixed result, not a verdict
-        if tone == "good" and pnl < 0:
+        if (tone == "good" and pnl < 0) or (tone == "bad" and pnl > 0):
             tone = "neutral"
-        elif tone == "bad" and pnl > 0:
-            tone = "neutral"
-        elif tone == "neutral" and pnl < 0:
-            tone = "bad"
-    if n < 100:
-        detail += f" With only {n} observations this is noise, not evidence."
     return {"tone": tone, "headline": headline, "detail": detail}

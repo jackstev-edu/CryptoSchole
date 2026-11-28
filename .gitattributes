@@ -25,3 +25,4 @@ Makefile text eol=lf
 .gitattributes text eol=lf
 .dockerignore text eol=lf
 .env.example text eol=lf
+VERSION text eol=lf

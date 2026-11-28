@@ -107,7 +107,8 @@ class PricingService:
         if window is None:
             window = cfg.averaging_window_seconds
         trimmed = bool(cfg.trimmed_mean_adjustment and market.settlement.get("trimmed"))
-        return AveragingSpec(float(window), trimmed, cfg.trimmed_mean_variance_factor)
+        return AveragingSpec(float(window), trimmed, cfg.trimmed_mean_variance_factor,
+                             cfg.averaging_sample_seconds, cfg.averaging_last_print_offset_seconds)
 
     def quote(self, market: MarketState, now: float | None = None) -> ModelQuote | None:
         """Model probabilities for one market, or None when there is no fresh spot price."""
@@ -122,8 +123,8 @@ class PricingService:
         w = spec.window_seconds
 
         obs_mean, obs_n = (None, 0)
-        if 0 < w and tau < w:
-            obs_mean, obs_n = self.spot.window_mean(market.asset, market.close_ts - w, now)
+        if 0 < w and binary.window_open(tau, spec):
+            obs_mean, obs_n = self.spot.window_mean(market.asset, market.close_ts - spec.first_print_before_close, now)
 
         probs: dict[str, float | None] = {}
         interval = market.interval()

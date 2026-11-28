@@ -87,22 +87,73 @@ def test_trade_report_statistics() -> None:
     assert metrics.sharpe_daily([1.0, 1.0]) is None and metrics.max_drawdown([1, 3, 2, 5, 1]) == 4
 
 
+def settled(settlements: int, per: int, model_error, market_error, *, events_per: int = 1) -> list[Scored]:
+    """``per`` checkpoints at each of ``settlements`` settlement times; errors are |p − outcome| per settlement."""
+    rows = []
+    for j in range(settlements):
+        outcome = j % 2
+        for i in range(per):
+            rows.append(Scored("KXBTCD", 30, outcome, abs(outcome - model_error(j)), 0.5, abs(outcome - market_error(j)), "BTC",
+                               f"KXBTCD-{j}-{i % events_per}", 1_800_000_000.0 + j * 3600))
+    return rows
+
+
 def test_verdict_does_not_hide_bad_results() -> None:
-    worse = [Scored("KXBTCD", 30, i % 2, 0.5 + (0.3 if i % 2 == 0 else -0.3), 0.5, 0.5 + (0.2 if i % 2 else -0.2)) for i in range(312)]
+    worse = settled(40, 5, lambda j: 0.8, lambda j: 0.3)
     calibration = metrics.calibration_report(worse)
     losing = metrics.trade_report([ClosedTrade(ts=100.0, pnl=-41.0, cost=100.0, fees=3.0, qty=200, entry_edge=0.04, won=False)])
     card = metrics.verdict(calibration, losing)
     assert card["tone"] == "bad"
-    assert card["headline"].startswith("Over 312 settled checkpoints on markets, the lognormal model was less calibrated than the market (Brier ")
+    assert card["headline"] == ("Over 40 settlement times (200 checkpoints), the lognormal model was less calibrated than the market "
+                                "(Brier 0.640 vs 0.090).")
+    assert "Difference (model − market) +0.550, 95% interval +0.550 to +0.550: it excludes zero" in card["detail"]
     assert "Simulated P&L after fees: −$41.00 on 1 settled trade (0% won)." in card["detail"]
 
-    better = [Scored("KXBTCD", 30, i % 2, 0.9 if i % 2 else 0.1, 0.5, 0.6 if i % 2 else 0.4) for i in range(40)]
-    good = metrics.verdict(metrics.calibration_report(better), metrics.trade_report([ClosedTrade(1.0, 12.5, 30.0, 1.0, 50, 0.05, True)]))
-    assert good["tone"] == "good" and "better calibrated than the market" in good["headline"]
-    assert "+$12.50" in good["detail"] and "With only 40 observations this is noise, not evidence." in good["detail"]
+    better = settled(40, 5, lambda j: 0.1, lambda j: 0.4)
+    winning = metrics.trade_report([ClosedTrade(1.0, 12.5, 30.0, 1.0, 50, 0.05, True)])
+    good = metrics.verdict(metrics.calibration_report(better), winning)
+    assert good["tone"] == "good" and "better calibrated than the market" in good["headline"] and "+$12.50" in good["detail"]
+    # better calibrated but losing money is a mixed result, not a win
+    assert metrics.verdict(metrics.calibration_report(better), losing)["tone"] == "neutral"
 
     none = metrics.verdict(metrics.calibration_report([]), metrics.trade_report([]))
     assert none["tone"] == "neutral" and none["headline"] == "No settled markets yet."
+
+
+def test_verdict_counts_settlement_times_not_checkpoints() -> None:
+    """400 checkpoints that all hang on 4 price paths are 4 observations: no verdict, however lopsided."""
+    few = settled(4, 100, lambda j: 0.1, lambda j: 0.4, events_per=2)
+    report = metrics.calibration_report(few)
+    sig = report["significance"]
+    assert (sig["n"], sig["events"], sig["settlements"], sig["enough"], sig["significant"]) == (400, 8, 4, False, False)
+    assert report["overall"]["settlements"] == 4 and report["overall"]["events"] == 8
+    card = metrics.verdict(report, metrics.trade_report([ClosedTrade(1.0, 12.5, 30.0, 1.0, 50, 0.05, True)]))
+    assert card["tone"] == "neutral"
+    assert card["headline"] == "Too early to judge: 4 settlement times so far, and at least 20 are needed."
+    assert "is ahead of the market (Brier 0.010 vs 0.160, lower is better) on 400 checkpoints" in card["detail"]
+    assert "count as 4 independent observations, not 400" in card["detail"] and "+$12.50" in card["detail"]
+
+
+def test_bootstrap_interval_resamples_whole_settlements() -> None:
+    # The model wins at half the settlement times and loses by the same margin at the others.
+    mixed = settled(30, 5, lambda j: 0.2 if j % 4 < 2 else 0.4, lambda j: 0.4 if j % 4 < 2 else 0.2)
+    sig = metrics.significance(mixed)
+    assert sig["enough"] and not sig["significant"] and sig["ci_low"] < 0 < sig["ci_high"]
+    assert sig["diff"] == pytest.approx(-0.008, abs=0.02)
+    card = metrics.verdict(metrics.calibration_report(mixed), metrics.trade_report([]))
+    assert card["tone"] == "neutral" and "cannot be told apart" in card["headline"] and "it includes zero" in card["detail"]
+    assert metrics.significance(mixed) == sig  # fixed seed: the card does not flicker
+
+    # Same rows, but pretending each checkpoint is independent gives a far tighter interval: that is the mistake being avoided.
+    independent = [Scored(r.series, r.minutes, r.outcome, r.p_lognormal, r.p_student_t, r.p_market) for r in mixed]
+    naive = metrics.significance(independent)
+    assert naive["settlements"] == 150 and (naive["ci_high"] - naive["ci_low"]) < 0.6 * (sig["ci_high"] - sig["ci_low"])
+
+    # A small but consistent edge over many settlements is detected.
+    steady = settled(60, 3, lambda j: 0.30 + 0.02 * (j % 3), lambda j: 0.36 + 0.02 * ((j + 1) % 3))
+    found = metrics.significance(steady)
+    assert found["significant"] and found["ci_high"] < 0
+    assert metrics.significance([])["diff"] is None and metrics.significance(mixed[:5])["ci_low"] is None  # one settlement: no interval
 
 
 # ----------------------------------------------------------------------------- checkpoints + settlement
@@ -174,7 +225,8 @@ async def test_settlement_scores_checkpoints_pays_positions_and_measures_the_bas
     assert report["calibration"]["overall"]["n"] == 2 and report["trades"]["n"] == 2 and report["trades"]["pnl"] == pytest.approx(3.51)
     assert report["trades"]["hit_rate"] == 0.5 and report["series"] == ["KXBTCD"]
     assert report["basis"]["n"] == 1 and report["basis"]["mean"] == pytest.approx(-1.50) and report["basis"]["mean_abs"] == pytest.approx(1.50)
-    assert "Over 2 settled checkpoints" in report["verdict"]["headline"] and "+$3.51" in report["verdict"]["detail"]
+    assert report["verdict"]["headline"].startswith("Too early to judge: 1 settlement time so far") and "+$3.51" in report["verdict"]["detail"]
+    assert report["calibration"]["significance"]["settlements"] == 1 and report["calibration"]["significance"]["events"] == 1
     import json
 
     json.dumps(report)  # the API returns this as-is

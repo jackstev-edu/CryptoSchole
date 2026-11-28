@@ -103,7 +103,8 @@ def load_scored(db: Database, *, series: str | None = None, minutes: float | Non
         if asset:
             query = query.where(Checkpoint.asset == asset)
         rows = s.exec(query).all()
-    return [Scored(r.series_ticker, r.minutes, int(r.outcome), r.p_lognormal, r.p_student_t, r.p_market, r.asset) for r in rows]
+    return [Scored(r.series_ticker, r.minutes, int(r.outcome), r.p_lognormal, r.p_student_t, r.p_market, r.asset,
+                   r.event_ticker, r.ts + r.tau_s) for r in rows]
 
 
 def load_closed_trades(db: Database, *, series: str | None = None, strategy_id: str | None = None, mode: str | None = None,

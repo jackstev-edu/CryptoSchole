@@ -68,6 +68,30 @@ def test_buys_no_when_the_market_is_too_high_and_does_nothing_when_fair(world) -
     assert load_skips(world.db) == {"edge below minimum": 1}
 
 
+def test_strikes_of_one_event_share_one_budget(world) -> None:
+    """Three mispriced strikes on the same expiry are one bet: the stake is not repeated per strike."""
+    for strike, bid, ask in ((58989.99, "0.4100", "0.4200"), (58999.99, "0.4000", "0.4100"), (59009.99, "0.3900", "0.4000")):
+        world.add_market(strike, bid, ask)
+    intents = run(world, edge_strategy(max_orders_per_tick=5))
+    assert len(intents) == 2 and sum(i.notional for i in intents) <= 50.0  # the cap is $50 per event; each order is up to $25
+    assert {i.meta["event_group"] for i in intents} == {"BTC 2027-01-15 08:30Z"}
+    assert ("edge", "2027-01-15", "event already at its limit") in world.engine._skip_counts
+
+    world.config.risk.kalshi.max_exposure_per_event_usd = 30  # room for one full stake; the rest waits for the next tick
+    world.engine.ctx.begin_tick()
+    (only,) = edge_strategy(max_orders_per_tick=5).on_tick(world.engine.ctx)
+    assert only.notional <= 25.0
+
+    world.config.risk.kalshi.max_exposure_per_event_usd = 12  # less room than a stake: the order is sized down to fit
+    world.engine.ctx.begin_tick()
+    (small,) = edge_strategy(max_orders_per_tick=5).on_tick(world.engine.ctx)
+    assert 8.0 < small.notional <= 12.0
+
+    world.config.risk.kalshi.max_exposure_per_event_usd = None  # no cap: every strike gets its own stake (the old behaviour)
+    world.engine.ctx.begin_tick()
+    assert len(edge_strategy(max_orders_per_tick=5).on_tick(world.engine.ctx)) == 3
+
+
 @pytest.mark.parametrize(("params", "book", "reason"), [
     ({"min_tau_seconds": 3600}, ("0.4000", "0.4100"), "too close to expiry"),
     ({"max_tau_seconds": 600}, ("0.4000", "0.4100"), "too far from expiry"),
@@ -218,7 +242,8 @@ class FakeCtx:
     def futures_position(self, symbol: str) -> float:
         return self.fut.get(symbol, 0.0)
 
-    def kalshi_delta(self, asset: str, ignore_last_seconds: float = 0.0) -> float:
+    def kalshi_delta(self, asset: str, ignore_last_seconds: float = 0.0, max_gamma_usd_per_pct: float | None = None) -> float:
+        self.gate = (ignore_last_seconds, max_gamma_usd_per_pct)
         return self.delta.get(asset, 0.0)
 
     def spot_fee_rate(self) -> float:
@@ -348,6 +373,7 @@ def test_delta_hedge_targets_the_opposite_of_the_kalshi_delta() -> None:
     ctx.t += 60
     assert strategy.on_tick(ctx) == []  # hedged
     assert strategy.state()["view"]["BTC"]["target"] == pytest.approx(-0.0637)
+    assert ctx.gate == (1800.0, 2500.0)  # by default only positions with > 30 min to run and a modest gamma are hedged
 
 
 def test_delta_hedge_hysteresis_cap_rounding_and_flatten() -> None:

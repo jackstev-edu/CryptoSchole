@@ -189,7 +189,7 @@ async def test_sentiment_is_off_by_default_and_needs_a_key(config, bus, db, fake
     assert all(r.sentiment is None for r in service.list())  # disabled: nothing is sent anywhere
     config.news.sentiment.enabled = True
     assert await service.tag_sentiment() == 0 and service.sentiment_error == "ANTHROPIC_API_KEY is not set"
-    assert service.status()["sentiment"] == {"enabled": True, "model": "claude-opus-5-5", "key_configured": False, "error": "ANTHROPIC_API_KEY is not set"}
+    assert service.status()["sentiment"] == {"enabled": True, "model": "claude-haiku-5-5", "key_configured": False, "error": "ANTHROPIC_API_KEY is not set"}
 
 
 async def test_sentiment_sends_only_headlines_and_stores_labels(config, bus, db, fake_clock, monkeypatch) -> None:
@@ -207,6 +207,7 @@ async def test_sentiment_sends_only_headlines_and_stores_labels(config, bus, db,
         {"id": 999, "sentiment": "bullish"}]}))
     seen = fake_anthropic(monkeypatch, reply)
     config.news.sentiment.enabled = True
+    config.news.sentiment.model = "claude-opus-5-5"  # the default is Haiku; Opus exercises the fallback path
     assert await service.tag_sentiment() == 2
     labels = {r.title: r.sentiment for r in service.list()}
     assert labels == {"Bitcoin Slides 4% as ETF Outflows Hit a Record": "bearish", "Fed signals rate cut; bitcoin jumps": "bullish",

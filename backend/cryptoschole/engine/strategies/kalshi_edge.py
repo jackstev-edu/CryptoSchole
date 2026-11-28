@@ -4,6 +4,10 @@ For each open contract:
     p        = model probability (lognormal or Student-t, averaging-adjusted)
     edge     = p − ask − fee_per_contract − slippage_buffer        (YES; NO is symmetric)
     trade if edge ≥ min_edge, sized by fractional Kelly, capped by the risk limits.
+
+Strikes on the same coin and expiry are nearly one bet, so the Kelly stake is not
+repeated per strike: the best candidates share one per-event budget (the risk
+manager's ``max_exposure_per_event_usd``).
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ from pydantic import Field
 
 from ...pricing.kelly import edge_after_costs, kelly_contracts
 from ..executors import PositionExecutor, TripleBarrier
-from .base import KALSHI, Context, FillEvent, OrderIntent, Strategy, StrategyParams
+from .base import KALSHI, Context, FillEvent, OrderIntent, Strategy, StrategyParams, event_key
 
 ONE = Decimal(1)
 
@@ -151,7 +155,13 @@ class KalshiEdgeStrategy(Strategy):
                     ctx.skip(self.id, "no maker price with enough edge", ticker)
                     continue
             cash = ctx.kalshi_cash()
-            budget = min(p.max_position_usd - sum(float(x.cost) for x in held.get(ticker, [])), cash)
+            group = event_key(market.asset, market.close_ts) or market.event_ticker
+            room = ctx.kalshi_event_headroom(market)
+            own = min(p.max_position_usd - sum(float(x.cost) for x in held.get(ticker, [])), cash)
+            budget = min(own, room)
+            if room < own and room < float(price) * p.min_contracts:
+                ctx.skip(self.id, "event already at its limit", ticker)
+                continue
             fee_guess = float(market.fees.fee_per_contract(10, price, maker=maker))
             qty = kelly_contracts(edge.p_model, float(price) + fee_guess, cash, kelly_scale=p.kelly_fraction,
                                   max_cost=max(budget, 0.0), max_contracts=p.max_contracts_per_order)
@@ -192,13 +202,26 @@ class KalshiEdgeStrategy(Strategy):
                 why=f"Buy {qty} {side.upper()} @ ${float(price):.2f}: {tail}", snapshot=snapshot, asset=market.asset,
                 ref_price=float(price) + final.fee_per_contract, edge=final.edge, p_model=final.p_model,
                 ages={"spot": quote.spot_age, "vol": ctx.vol_age(market.asset), "book": quote.quote_age},
-                meta={"why_tail": tail, "event": market.event_ticker, "series": market.series_ticker, "tau_s": quote.tau_s},
+                meta={"why_tail": tail, "event": market.event_ticker, "event_group": group, "event_room": room,
+                      "series": market.series_ticker, "tau_s": quote.tau_s},
             )))
 
+        # Best edge first; orders in the same event share that event's remaining budget.
         candidates.sort(key=lambda c: c[0], reverse=True)
-        for _, intent in candidates[: p.max_orders_per_tick]:
+        room_left: dict[str, float] = {}
+        chosen = 0
+        for _, intent in candidates:
+            if chosen >= p.max_orders_per_tick:
+                break
+            group = intent.meta["event_group"]
+            left = room_left.setdefault(group, intent.meta["event_room"])
+            if intent.notional > left + 1e-9:
+                ctx.skip(self.id, "event already at its limit", intent.symbol)
+                continue
+            room_left[group] = left - intent.notional
             self.pending[intent.symbol] = now
             intents.append(intent)
+            chosen += 1
         self.last_scan = {"ts": now, "markets": scanned, "candidates": len(candidates),
                           "best_edge": None if best_seen is None else best_seen[0], "best_market": None if best_seen is None else best_seen[1]}
         return intents

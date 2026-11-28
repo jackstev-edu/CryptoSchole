@@ -1,5 +1,5 @@
 @echo off
-rem Updates CryptoSchole to the newest version and restarts it.
+rem Updates CryptoSchole to the newest release and restarts it.
 rem Your settings (.env, config, keys), ledger and paper balances are kept.
 setlocal EnableExtensions
 title Update CryptoSchole

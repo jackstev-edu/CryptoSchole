@@ -20,6 +20,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - name: One version number everywhere (VERSION, packages, lock files, image tag)
+        working-directory: .
+        run: python3 scripts/version.py check
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -107,6 +110,14 @@ jobs:
       - name: Installer --dry-run
         shell: cmd
         run: call "Install CryptoSchole.bat" --dry-run
+      - name: With no version named, the installer picks the newest RELEASE, not a branch
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'cs-release'
+          $out = powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Dir $dir -DryRun | Out-String
+          Write-Host $out
+          if ($out -notmatch 'archive/v\d+\.\d+\.\d+\.zip') { throw 'the installer did not resolve a release tag' }
+          if (Test-Path $dir) { throw 'dry-run created the folder' }
       - name: Installer really installs into a fresh folder (no launch)
         shell: pwsh
         run: |
@@ -142,9 +153,20 @@ jobs:
           CRYPTOSCHOLE_DIR="$RUNNER_TEMP/cs" CRYPTOSCHOLE_REF="$GITHUB_REF_NAME" CRYPTOSCHOLE_NO_LAUNCH=1 CRYPTOSCHOLE_NO_GIT=1 bash scripts/install.sh
           grep -qx "CRYPTOSCHOLE_PORT=8787" "$RUNNER_TEMP/cs/.env"
           (cd "$RUNNER_TEMP/cs" && ./launch-cryptoschole.sh --dry-run --pull)
+      - name: With no version named, the installer picks the newest RELEASE, not a branch
+        run: |
+          CRYPTOSCHOLE_DIR="$RUNNER_TEMP/rel" CRYPTOSCHOLE_NO_LAUNCH=1 CRYPTOSCHOLE_NO_GIT=1 bash scripts/install.sh | tee "$RUNNER_TEMP/rel.log"
+          grep -Eq 'Installing CryptoSchole v[0-9]+\.[0-9]+\.[0-9]+ ' "$RUNNER_TEMP/rel.log"
+          test -f "$RUNNER_TEMP/rel/docker-compose.yml"
+      - name: The release stamp lines the Release workflow rewrites are present
+        run: |
+          grep -q '^set "CS_REF="' "Install CryptoSchole.bat"
+          grep -qx 'PINNED_REF=""' scripts/install.sh
 
+  # The development image (":latest" and ":<commit>"). Installed copies do NOT use it: they
+  # download the image tagged with their own release (see release.yml and docker-compose.yml).
   publish:
-    name: Publish ready-made image (ghcr.io) for one-click installs
+    name: Publish development image (ghcr.io :latest)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [backend, frontend, docker, windows-launcher, unix-launcher]
     runs-on: ubuntu-latest
@@ -174,6 +196,5 @@ jobs:
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.description=CryptoSchole - Black-Scholes paper trading (paper mode only)
-            org.opencontainers.image.licenses=MIT
           cache-from: type=gha
           cache-to: type=gha,mode=max

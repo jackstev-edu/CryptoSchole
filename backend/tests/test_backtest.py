@@ -71,7 +71,7 @@ async def test_kalshi_backtest_trades_settles_and_reports(config, fake_clock) ->
     assert report["trades"]["n"] == summary["trades"] and len(report["trades"]["curve"]) == summary["trades"]
     assert report["trades"]["pnl"] == pytest.approx(sum(e["pnl"] for e in result["events"]))
     assert set(report["calibration"]["by_minutes"]) <= {"50", "30", "15", "5", "1"}
-    assert report["verdict"]["headline"].startswith("Over ")
+    assert report["verdict"]["headline"] == "Too early to judge: 2 settlement times so far, and at least 20 are needed."
     assert len(result["equity"]) > 100 and result["equity"][0][1] == pytest.approx(1000.0, abs=30)
     assert result["equity"][-1][1] == pytest.approx(1000.0 + report["trades"]["pnl"])
 

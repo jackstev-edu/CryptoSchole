@@ -192,7 +192,7 @@ rem ---- step 5: get the app and start it --------------------------------------
 echo.
 if "%SOURCE%"=="build" goto :build_local
 
-echo   [..] Downloading the newest CryptoSchole ^(about 300 MB the first time, seconds after that^)
+echo   [..] Downloading CryptoSchole ^(about 300 MB the first time, seconds after that^)
 echo.
 docker compose pull
 if not errorlevel 1 goto :start_pulled

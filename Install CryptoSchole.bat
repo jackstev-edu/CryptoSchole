@@ -9,6 +9,9 @@ setlocal EnableExtensions
 title Install CryptoSchole
 set "CS_HERE=%~dp0"
 set "CS_ARGS=%*"
+rem The copy attached to a release has its version written on the next line by the Release
+rem workflow, so that file installs exactly that release. Empty here = the newest release.
+set "CS_REF="
 
 where powershell >nul 2>&1
 if errorlevel 1 (
@@ -23,9 +26,10 @@ rem files line by line. Nothing may follow it.
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference='Stop';" ^
   "$extra = @{}; if ($env:CS_ARGS -match '--dry-run') { $extra['DryRun'] = $true };" ^
+  "if ($env:CS_REF) { $extra['Ref'] = $env:CS_REF }; $from = if ($env:CS_REF) { $env:CS_REF } else { 'main' };" ^
   "$local = Join-Path $env:CS_HERE 'scripts\install.ps1';" ^
   "if (Test-Path -LiteralPath $local) { & $local -Update @extra; exit $LASTEXITCODE }" ^
   "try { [Net.ServicePointManager]::SecurityProtocol = 'Tls12' } catch { };" ^
-  "try { $code = (Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/jackstev-edu/CryptoSchole/main/scripts/install.ps1').Content }" ^
+  "try { $code = (Invoke-WebRequest -UseBasicParsing ('https://raw.githubusercontent.com/jackstev-edu/CryptoSchole/' + $from + '/scripts/install.ps1')).Content }" ^
   "catch { Write-Host '  [x] Could not reach GitHub. Check your internet connection and try again.'; exit 1 };" ^
   "& ([scriptblock]::Create($code)) @extra; exit $LASTEXITCODE" || (echo. & echo   The installer stopped. Read the message above, then run it again. & echo   Press any key to close this window. & pause >nul) & exit /b

@@ -115,6 +115,9 @@ class PricingConfig(_Model):
     student_t_nu: float = Field(4.0, gt=2.0, description="Degrees of freedom for the fat-tailed variant (must be > 2).")
     r: float = Field(0.0, description="Annualized risk-free rate. Financing is negligible over hours.")
     averaging_window_seconds: float = Field(60.0, ge=0.0, description="Settlement averages BRTI over this final window.")
+    averaging_sample_seconds: float = Field(1.0, ge=0.0, description="Spacing of the averaged index prints. 0 = the continuous textbook formula.")
+    averaging_last_print_offset_seconds: float = Field(
+        1.0, ge=0.0, description="How long before the close the last averaged print is taken. Kalshi's rules say 'the sixty seconds before' the close (1); 0 puts the last print on the close.")
     trimmed_mean_adjustment: bool = Field(False, description="Approximate the 20% trimmed mean as a further small variance reduction.")
     trimmed_mean_variance_factor: float = Field(0.92, gt=0, le=1.0)
     greeks_min_tau_seconds: float = Field(30.0, gt=0, description="Greeks are clamped as if at least this much time remained.")
@@ -173,10 +176,13 @@ class AppConfig(_Model):
 class VenueLimits(_Model):
     max_position_per_market_usd: float = Field(..., gt=0, description="Largest position (at cost / notional) in any single market.")
     max_total_exposure_usd: float = Field(..., gt=0, description="Largest total exposure across the venue.")
+    max_exposure_per_event_usd: float | None = Field(
+        None, gt=0, description="Kalshi only: largest total cost basis in contracts on the same coin that settle at the same time. "
+        "They are close to one bet, however many strikes it is spread over.")
 
 
 class RiskConfig(_Model):
-    kalshi: VenueLimits = VenueLimits(max_position_per_market_usd=50, max_total_exposure_usd=400)
+    kalshi: VenueLimits = VenueLimits(max_position_per_market_usd=50, max_total_exposure_usd=400, max_exposure_per_event_usd=50)
     kraken_spot: VenueLimits = VenueLimits(max_position_per_market_usd=6000, max_total_exposure_usd=9000)
     kraken_futures: VenueLimits = VenueLimits(max_position_per_market_usd=8000, max_total_exposure_usd=12000)
     max_daily_loss_usd: float = Field(150.0, gt=0, description="Realized + unrealized loss for the UTC day that auto-pauses every strategy.")
@@ -194,7 +200,7 @@ class NewsFeed(_Model):
 
 class SentimentConfig(_Model):
     enabled: bool = Field(False, description="Tag headlines bullish / bearish / neutral with an LLM. Needs ANTHROPIC_API_KEY.")
-    model: str = Field("claude-opus-5-5", description="Claude model used for tagging. A smaller model such as claude-haiku-5-5 costs far less.")
+    model: str = Field("claude-haiku-5-5", description="Claude model used for tagging. Labelling a headline is a small job, so the smallest model is the default.")
     max_headlines_per_run: int = Field(20, ge=1, le=100)
 
 

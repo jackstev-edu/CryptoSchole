@@ -7,9 +7,10 @@ Checks, in order:
   4. daily loss limit               → auto-pauses every strategy for the rest of the UTC day
   5. cooldown after a loss          → no new risk for a while after a large realized loss
   6. max position per market        → per venue
-  7. max total exposure per venue
+  7. max exposure per event         → Kalshi: one coin settling at one time, across all its strikes
+  8. max total exposure per venue
 
-Orders flagged ``reduce_only`` skip 4–7: it must always be possible to cut risk.
+Orders flagged ``reduce_only`` skip 4–8: it must always be possible to cut risk.
 """
 
 from __future__ import annotations
@@ -37,6 +38,8 @@ class RiskState:
 
     position_usd: dict[str, dict[str, float]] = field(default_factory=dict)  # venue -> symbol -> exposure
     exposure_usd: dict[str, float] = field(default_factory=dict)  # venue -> total exposure
+    event_usd: dict[str, float] = field(default_factory=dict)  # Kalshi event key -> cost basis (positions + resting bids)
+    event_of: dict[str, str] = field(default_factory=dict)  # Kalshi ticker -> event key
     day_pnl: float = 0.0
 
     def position(self, venue: str, symbol: str) -> float:
@@ -144,7 +147,7 @@ class RiskManager:
                 checks["cooldown_remaining_s"] = round(self.cooldown_until - now)
                 reasons.append(f"cooling down for {self.cooldown_until - now:.0f}s after a loss ({self.cooldown_reason})")
 
-            # 6–7. position and exposure limits
+            # 6–8. position, event and exposure limits
             limits = self.limits_for(intent.venue)
             notional = abs(intent.notional)
             current = state.position(intent.venue, intent.symbol)
@@ -159,6 +162,12 @@ class RiskManager:
             checks.update(position_usd=round(current, 2), order_usd=round(notional, 2), venue_exposure_usd=round(total, 2))
             if after_position > limits.max_position_per_market_usd + 1e-6 and after_position > abs(current):
                 reasons.append(f"position limit: ${after_position:.2f} in {intent.symbol} > ${limits.max_position_per_market_usd:.2f}")
+            event = state.event_of.get(intent.symbol) if intent.venue == KALSHI else None
+            if event is not None and limits.max_exposure_per_event_usd is not None and intent.action == "buy":
+                in_event = state.event_usd.get(event, 0.0)
+                checks.update(event=event, event_exposure_usd=round(in_event, 2))
+                if in_event + notional > limits.max_exposure_per_event_usd + 1e-6:
+                    reasons.append(f"event limit: ${in_event + notional:.2f} on {event} > ${limits.max_exposure_per_event_usd:.2f}")
             if after_total > limits.max_total_exposure_usd + 1e-6 and after_total > total:
                 reasons.append(f"exposure limit: ${after_total:.2f} on {intent.venue} > ${limits.max_total_exposure_usd:.2f}")
 

@@ -12,7 +12,9 @@ from cryptoschole.pricing import binary, bs
 from cryptoschole.pricing.binary import AveragingSpec
 
 NO_AVG = AveragingSpec(window_seconds=0.0)
-W60 = AveragingSpec(window_seconds=60.0)
+W60 = AveragingSpec(window_seconds=60.0, sample_seconds=0.0)  # the continuous textbook formulas
+ON_CLOSE = AveragingSpec(window_seconds=60.0, last_print_offset_seconds=0.0)  # 60 prints, the last one on the close
+BEFORE_CLOSE = AveragingSpec(window_seconds=60.0)  # default: 60 prints, the last one a second before the close
 
 
 def test_cash_or_nothing_matches_textbook_n_d2() -> None:
@@ -59,9 +61,67 @@ def test_regime_two_mean_and_sd_formula() -> None:
 
 def test_regimes_agree_at_the_window_boundary() -> None:
     S, K, sigma = 59000.0, 59010.0, 0.7
-    at = binary.prob_above(S, K, sigma, 60.0, spec=W60)
-    just_inside = binary.prob_above(S, K, sigma, 59.999, obs_mean=S, spec=W60)
-    assert at == pytest.approx(just_inside, abs=2e-4)
+    for spec in (W60, ON_CLOSE, BEFORE_CLOSE):
+        edge = spec.first_print_before_close  # the first print is taken this long before the close
+        before = binary.prob_above(S, K, sigma, edge + 0.001, spec=spec)
+        just_inside = binary.prob_above(S, K, sigma, edge - 0.001, obs_mean=S, spec=spec)
+        assert before == pytest.approx(just_inside, abs=2e-4)
+
+
+def test_discrete_prints_use_the_exact_sum_of_squares() -> None:
+    """k prints still to come, the next one a full second away: Var(sum) = k(k+1)(2k+1)/6."""
+    for k in (1, 7, 30, 59):
+        seconds, weight = binary.averaging_terms(float(k), ON_CLOSE)
+        assert seconds == pytest.approx(k * (k + 1) * (2 * k + 1) / 6 / 3600) and weight == pytest.approx(k / 60)
+        # one second later in the default convention (last print a second before the close)
+        assert binary.averaging_terms(k + 1.0, BEFORE_CLOSE) == pytest.approx((seconds, weight))
+    # at 30 prints that is about 5% more variance than the continuous tau³/3 ...
+    assert binary.averaging_terms(30.0, ON_CLOSE)[0] / binary.averaging_terms(30.0, W60)[0] == pytest.approx(9455 / 9000)
+    # ... and about 5% LESS when the last print is a second before the close: the convention matters
+    assert binary.averaging_terms(30.0, BEFORE_CLOSE)[0] / binary.averaging_terms(30.0, W60)[0] == pytest.approx(8555 / 9000)
+    # before the window: tau − c, with c either side of the continuous 2w/3 = 40 s
+    assert binary.averaging_terms(900.0, ON_CLOSE) == pytest.approx((900 - 59 * 241 / 360, 1.0))
+    assert binary.averaging_terms(900.0, BEFORE_CLOSE) == pytest.approx((899 - 59 * 241 / 360, 1.0))
+    assert binary.effective_variance(0.6, 900.0, BEFORE_CLOSE) == pytest.approx(0.36 * (899 - 59 * 241 / 360) / YEAR)
+    # once every print is in, nothing is left to vary
+    assert binary.averaging_terms(0.5, BEFORE_CLOSE) == (0.0, 0.0)
+    assert binary.prob_above(59000, 59001, 0.6, 0.5, obs_mean=59002.0) == 1.0
+    assert BEFORE_CLOSE.prints == 60 and BEFORE_CLOSE.first_print_before_close == 60.0 and ON_CLOSE.first_print_before_close == 59.0
+
+
+def test_discrete_variance_is_continuous_and_increasing_in_tau() -> None:
+    for spec in (ON_CLOSE, BEFORE_CLOSE):
+        previous = -1.0
+        for i in range(1, 1300):
+            tau = i * 0.05
+            seconds, weight = binary.averaging_terms(tau, spec)
+            assert seconds >= previous and 0.0 <= weight <= 1.0
+            assert seconds - max(previous, 0.0) < 0.06  # no jumps as prints roll off
+            previous = seconds
+
+
+def test_discrete_sd_matches_monte_carlo_in_both_conventions() -> None:
+    """Simulate one-second prints; the sd of the final average matches the formula, not its neighbours."""
+    rng = random.Random(11)
+    S, sigma, tau, n_paths = 59000.0, 0.8, 30, 40000
+    step = S * sigma / math.sqrt(YEAR)
+    on_close, before_close = [], []
+    for _ in range(n_paths):
+        s, path = S, []
+        for _ in range(tau):
+            s += step * rng.gauss(0, 1)
+            path.append(s)
+        on_close.append((30 * S + sum(path)) / 60)  # prints 1..30 s ahead
+        before_close.append((31 * S + sum(path[:-1])) / 60)  # prints 1..29 s ahead; the one at "now" is S
+
+    def sd(values: list[float]) -> float:
+        mean = sum(values) / len(values)
+        return math.sqrt(sum((v - mean) ** 2 for v in values) / (len(values) - 1))
+
+    assert binary.averaged_normal(S, sigma, tau, S, ON_CLOSE)[1] == pytest.approx(sd(on_close), rel=0.012)
+    assert binary.averaged_normal(S, sigma, tau, S, BEFORE_CLOSE)[1] == pytest.approx(sd(before_close), rel=0.012)
+    # the two conventions are about 5% apart in sd, so the test can tell them apart
+    assert sd(on_close) / sd(before_close) == pytest.approx(math.sqrt(9455 / 8555), rel=0.02)
 
 
 def test_expiry_and_degenerate_inputs() -> None:
@@ -92,6 +152,7 @@ def test_averaging_formula_matches_monte_carlo() -> None:
 
     strike = S * math.exp(0.6 * sigma_s * math.sqrt(300))
     assert binary.prob_above(S, strike, sigma, 300, spec=W60) == pytest.approx(simulate(300, []), abs=0.03)
+    assert binary.prob_above(S, strike, sigma, 300, spec=ON_CLOSE) == pytest.approx(binary.prob_above(S, strike, sigma, 300, spec=W60), abs=1e-3)
 
     observed = [S - 3.0] * 40  # 40 s of the window already seen, running mean S − 3
     strike = S + 1.0
@@ -101,13 +162,16 @@ def test_averaging_formula_matches_monte_carlo() -> None:
 
 def test_trimmed_mean_flag_reduces_variance_slightly() -> None:
     plain = binary.effective_variance(0.6, 120.0, W60)
-    trimmed = binary.effective_variance(0.6, 120.0, AveragingSpec(60.0, trimmed=True, trimmed_variance_factor=0.92))
+    trimmed = binary.effective_variance(0.6, 120.0, AveragingSpec(60.0, trimmed=True, trimmed_variance_factor=0.92, sample_seconds=0.0))
+    for spec in (ON_CLOSE, BEFORE_CLOSE):
+        cut = AveragingSpec(60.0, True, 0.92, spec.sample_seconds, spec.last_print_offset_seconds)
+        assert 0.9 < binary.effective_variance(0.6, 120.0, cut) / binary.effective_variance(0.6, 120.0, spec) < 1.0
     assert trimmed < plain and trimmed > 0.9 * plain
 
 
 def test_student_t_has_fatter_tails_and_same_centre() -> None:
     S, sigma, tau = 59000.0, 0.6, 1800.0
-    sd = sigma * math.sqrt((tau - 40) / YEAR)
+    sd = math.sqrt(binary.effective_variance(sigma, tau))
     far = S * math.exp(4 * sd)
     near = S * math.exp(0.5 * sd)
     assert binary.prob_above(S, far, sigma, tau, model="student_t", nu=4) > 5 * binary.prob_above(S, far, sigma, tau)
@@ -183,8 +247,8 @@ def test_greeks_are_clamped_near_expiry() -> None:
     assert one_second.clamped and not at_floor.clamped
     assert one_second.delta == pytest.approx(at_floor.delta)  # never larger than at the floor
     assert math.isfinite(one_second.gamma)
-    unclamped = binary.interval_greeks(S, K, math.inf, sigma, 1.0, obs_mean=S, min_tau_s=0.5)
-    assert unclamped.delta > 3 * one_second.delta  # the spike the clamp protects against
+    unclamped = binary.interval_greeks(S, K, math.inf, sigma, 2.0, obs_mean=S, min_tau_s=0.5)  # one print still to come
+    assert unclamped.delta > 2 * one_second.delta  # the spike the clamp protects against
 
 
 def test_up_down_states() -> None:

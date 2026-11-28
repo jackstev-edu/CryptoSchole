@@ -44,6 +44,8 @@ pricing:
   student_t_nu: 4            # fat-tail degrees of freedom (> 2)
   r: 0.0                     # financing is negligible over hours
   averaging_window_seconds: 60        # settlement = average of the final 60 one-second index values
+  averaging_sample_seconds: 1         # the index prints once a second (0 = continuous textbook formula)
+  averaging_last_print_offset_seconds: 1   # last averaged print is 1 s before the close ("the sixty seconds before")
   trimmed_mean_adjustment: false      # approximate 20% trimming as a small variance reduction
   trimmed_mean_variance_factor: 0.92
   greeks_min_tau_seconds: 30          # Greeks blow up at expiry; clamp as if this much time remained

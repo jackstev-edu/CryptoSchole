@@ -2,16 +2,18 @@
 .SYNOPSIS
   Installs or updates CryptoSchole on Windows, then starts it. No git needed.
 
-  First install (run by "Install CryptoSchole.bat", or paste into PowerShell):
-      irm https://raw.githubusercontent.com/jackstev-edu/CryptoSchole/main/scripts/install.ps1 | iex
+  First install: download "Install-CryptoSchole.bat" from the latest release and double-click it.
 
-  It downloads the app into  %USERPROFILE%\CryptoSchole , keeps your settings on
-  updates, and runs "Launch CryptoSchole.bat" (which installs Docker Desktop if needed).
+  It downloads the newest RELEASE of the app into  %USERPROFILE%\CryptoSchole , keeps your
+  settings on updates, and runs "Launch CryptoSchole.bat" (which installs Docker Desktop if
+  needed). A release is a fixed, tested version: the files and the app image it downloads
+  were built from the same commit. It never installs whatever happens to be on "main".
 
 .PARAMETER Dir       Where to install. Default: %USERPROFILE%\CryptoSchole
 .PARAMETER Update    Update the copy this script lives in, then relaunch.
 .PARAMETER NoLaunch  Install / update only; do not start the app.
 .PARAMETER DryRun    Say what would happen; change nothing (used in CI).
+.PARAMETER Ref       A release tag (v0.2.0) or branch to install instead of the newest release.
 #>
 [CmdletBinding()]
 param(
@@ -19,19 +21,36 @@ param(
     [switch]$Update,
     [switch]$NoLaunch,
     [switch]$DryRun,
-    [string]$Ref = 'main'
+    [string]$Ref
 )
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is ~10x faster without the progress bar
 
 $Repo    = 'jackstev-edu/CryptoSchole'
-$ZipUrl  = "https://github.com/$Repo/archive/refs/heads/$Ref.zip"
 # Files that belong to the user and must survive an update.
 $Keep    = @('.env', 'keys', 'data', '.cryptoschole-shortcut-offered')
 $KeepIfPresent = @('config')   # edited from the Settings page; new options get defaults automatically
 
 function Say([string]$Text) { Write-Host "  $Text" }
+
+function Get-LatestRelease {
+    # github.com/<repo>/releases/latest redirects to .../releases/tag/<tag>. Reading the
+    # redirect needs no API token and is not rate-limited like api.github.com.
+    try {
+        $req = [Net.HttpWebRequest]::Create("https://github.com/$Repo/releases/latest")
+        $req.Method = 'HEAD'
+        $req.AllowAutoRedirect = $false
+        $req.UserAgent = 'cryptoschole-installer'
+        $req.Timeout = 15000
+        $resp = $req.GetResponse()
+        $location = $resp.Headers['Location']
+        $resp.Close()
+        if ($location -match '/releases/tag/([A-Za-z0-9._-]+)$') { return $Matches[1] }
+    }
+    catch { }
+    return $null
+}
 
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
@@ -54,8 +73,23 @@ $isGit = Test-Path -LiteralPath (Join-Path $Dir '.git')
 $exists = Test-Path -LiteralPath (Join-Path $Dir 'docker-compose.yml')
 $verb = if ($exists) { 'Updating' } else { 'Installing' }
 
+# Which version? A named one, or the newest release. Never an unreleased branch by default.
+$what = 'CryptoSchole'
+if (-not $isGit) {
+    if (-not $Ref) {
+        $Ref = Get-LatestRelease
+        if (-not $Ref) {
+            Say '[!] Could not find a published release (offline, or none yet). Using the development version.'
+            $Ref = 'main'
+        }
+    }
+    if ($Ref -notmatch '^[A-Za-z0-9._/-]+$') { Say "[x] '$Ref' is not a valid version."; exit 1 }
+    $what = "CryptoSchole $Ref"
+}
+$ZipUrl = "https://github.com/$Repo/archive/$Ref.zip"
+
 if ($DryRun) {
-    Say "[dry-run] $verb CryptoSchole in: $Dir"
+    Say "[dry-run] $verb $what in: $Dir"
     if ($isGit) { Say '[dry-run] this folder is a git clone; would run: git pull --ff-only' }
     else { Say "[dry-run] would download $ZipUrl and copy it over the folder, keeping: $($Keep + $KeepIfPresent -join ', ')" }
     if (-not $NoLaunch) { Say '[dry-run] would run "Launch CryptoSchole.bat"' }
@@ -73,7 +107,7 @@ try {
         else { Say '[!] This folder is a git clone but git is not installed; leaving the files as they are.' }
     }
     else {
-        Say "[..] $verb CryptoSchole in $Dir"
+        Say "[..] $verb $what in $Dir"
         $tmp = Join-Path ([IO.Path]::GetTempPath()) ('cryptoschole-' + [Guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $tmp | Out-Null
         try {

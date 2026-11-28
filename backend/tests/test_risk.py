@@ -8,7 +8,7 @@ import pytest
 
 from cryptoschole.db import Database
 from cryptoschole.engine.risk import RiskManager, RiskState
-from cryptoschole.engine.strategies.base import KALSHI, KRAKEN_FUTURES, KRAKEN_SPOT, OrderIntent
+from cryptoschole.engine.strategies.base import KALSHI, KRAKEN_FUTURES, KRAKEN_SPOT, OrderIntent, event_key
 from cryptoschole.safety import KillSwitchEngaged
 
 FRESH = {"spot": 1.0, "vol": 2.0, "book": 3.0}
@@ -106,6 +106,24 @@ def test_position_and_exposure_limits_on_kalshi(config, risk) -> None:
     full = RiskState(position_usd={KALSHI: {"OTHER": 10.0}}, exposure_usd={KALSHI: 398.0})
     verdict = risk.check(order(qty="10", price=0.5), full)
     assert not verdict.approved and verdict.reasons == ["exposure limit: $403.00 on kalshi > $400.00"]
+
+
+def test_event_limit_caps_one_coin_settling_at_one_time(config, risk) -> None:
+    """Many strikes on the same expiry are close to one bet, so their cost is capped together."""
+    btc, eth = "BTC 2027-01-15 08:00Z", "ETH 2027-01-15 08:00Z"
+    assert event_key("BTC", 1799999990.0) == event_key("BTC", 1800000010.0) == "BTC 2027-01-15 08:00Z"  # same minute
+    assert event_key("BTC", 1800000000.0) != event_key("BTC", 1800000900.0) and event_key("", 1.0) is None and event_key("BTC", None) is None
+    config.risk.kalshi.max_exposure_per_event_usd = 50
+    state = RiskState(position_usd={KALSHI: {"A": 25.0, "B": 20.0}}, exposure_usd={KALSHI: 45.0}, event_usd={btc: 45.0},
+                      event_of={"A": btc, "B": btc, "C": btc, "E": eth})
+    verdict = risk.check(order(symbol="C", qty="12", price=0.5), state)  # a third strike: +$6 → $51 on the event
+    assert not verdict.approved and verdict.reasons == [f"event limit: $51.00 on {btc} > $50.00"]
+    assert verdict.checks["event"] == btc and verdict.checks["event_exposure_usd"] == 45.0
+    assert risk.check(order(symbol="C", qty="10", price=0.5), state).approved  # exactly $50 is allowed
+    assert risk.check(order(symbol="E", qty="40", price=0.5), state).approved  # another coin is another event
+    assert risk.check(order(symbol="A", qty="40", price=0.5, action="sell", reduce_only=True), state).approved  # cutting risk always passes
+    config.risk.kalshi.max_exposure_per_event_usd = None
+    assert risk.check(order(symbol="C", qty="12", price=0.5), state).approved  # no cap configured
 
 
 def test_kraken_limits_are_directional(config, risk) -> None:

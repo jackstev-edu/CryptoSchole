@@ -9,6 +9,7 @@ exchange), Kraken orders to the kraken-cli paper engine (or the built-in simulat
 from __future__ import annotations
 
 import asyncio
+import math
 from collections import defaultdict
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -30,7 +31,7 @@ from ..services.pricing import ModelQuote, PricingService
 from ..settings import ConfigStore, StrategySeed
 from .portfolio import Portfolio
 from .risk import RiskManager, RiskState
-from .strategies.base import KALSHI, KRAKEN_FUTURES, KRAKEN_SPOT, FillEvent, OrderIntent, Strategy
+from .strategies.base import KALSHI, KRAKEN_FUTURES, KRAKEN_SPOT, FillEvent, OrderIntent, Strategy, event_key
 from .strategies.delta_hedge import DeltaHedgeStrategy
 from .strategies.kalshi_edge import KalshiEdgeStrategy
 from .strategies.replicator import ReplicatorStrategy
@@ -50,10 +51,12 @@ class LiveContext:
         self.e = engine
         self._quotes: dict[str, ModelQuote | None] = {}
         self._markets: list[MarketState] | None = None
+        self._event_usd: dict[str, float] | None = None
 
     def begin_tick(self) -> None:
         self._quotes.clear()
         self._markets = None
+        self._event_usd = None
 
     def now(self) -> float:
         return clock.now()
@@ -89,8 +92,23 @@ class LiveContext:
     def kalshi_cash(self) -> float:
         return float(self.e.portfolio.cash())
 
-    def kalshi_delta(self, asset: str, ignore_last_seconds: float = 0.0) -> float:
-        """Net delta of open Kalshi positions in coins: Σ ± qty × binary delta."""
+    def kalshi_event_headroom(self, market: MarketState) -> float:
+        """Dollars this market's event (one coin, one settlement time) can still take under the risk cap."""
+        limit = self.e.config.risk.kalshi.max_exposure_per_event_usd
+        key = event_key(market.asset, market.close_ts)
+        if limit is None or key is None:
+            return math.inf
+        if self._event_usd is None:
+            self._event_usd = self.e.event_exposure()[0]
+        return max(limit - self._event_usd.get(key, 0.0), 0.0)
+
+    def kalshi_delta(self, asset: str, ignore_last_seconds: float = 0.0, max_gamma_usd_per_pct: float | None = None) -> float:
+        """Net delta of open Kalshi positions in coins: Σ ± qty × binary delta.
+
+        Positions too close to expiry, or whose delta would swing by more than
+        ``max_gamma_usd_per_pct`` dollars on a 1% move in the coin, are left out: a hedge
+        cannot keep up with them and only pays fees trying.
+        """
         total = 0.0
         now = clock.now()
         for pos in self.e.portfolio.positions():
@@ -102,6 +120,10 @@ class LiveContext:
             quote = self.quote(market)
             if quote is None or quote.greeks is None:
                 continue
+            if max_gamma_usd_per_pct is not None:
+                swing = abs(float(pos.qty) * quote.greeks.gamma) * quote.spot * quote.spot * 0.01
+                if swing > max_gamma_usd_per_pct:
+                    continue
             total += float(pos.qty) * quote.greeks.delta * (1.0 if pos.side == "yes" else -1.0)
         return total
 
@@ -414,13 +436,49 @@ class Engine:
 
     # ------------------------------------------------------------------ order path
 
-    def risk_state(self) -> RiskState:
+    def event_exposure(self, symbol: str | None = None) -> tuple[dict[str, float], dict[str, str]]:
+        """Kalshi cost basis per event key (open positions plus resting bids), and ticker → key.
+
+        ``symbol`` adds the key of a market we do not hold yet, so an order for it can be checked.
+        """
+        totals: dict[str, float] = defaultdict(float)
+        keys: dict[str, str] = {}
+
+        def key_for(ticker: str, asset: str = "", close_ts: float | None = None) -> str | None:
+            if ticker not in keys:
+                if not asset or not close_ts:
+                    market = self.kalshi.find(ticker)
+                    if market is not None:
+                        asset, close_ts = market.asset, market.close_ts
+                key = event_key(asset, close_ts)
+                if key is None:
+                    return None
+                keys[ticker] = key
+            return keys[ticker]
+
+        for pos in self.portfolio.positions():
+            key = key_for(pos.symbol, pos.asset, pos.close_ts)
+            if key is not None:
+                totals[key] += float(pos.cost)
+        resting = getattr(self.kalshi_adapter, "resting", None)
+        for order in resting() if callable(resting) else ():
+            if order.action != "buy":
+                continue
+            key = key_for(order.symbol)
+            if key is not None:
+                totals[key] += float(order.qty * order.price)
+        if symbol:
+            key_for(symbol)
+        return dict(totals), keys
+
+    def risk_state(self, intent: OrderIntent | None = None) -> RiskState:
         state = RiskState()
         kalshi: dict[str, float] = defaultdict(float)
         for pos in self.portfolio.positions():
             kalshi[pos.symbol] += float(pos.cost)
         state.position_usd[KALSHI] = dict(kalshi)
         state.exposure_usd[KALSHI] = sum(kalshi.values())
+        state.event_usd, state.event_of = self.event_exposure(intent.symbol if intent is not None and intent.venue == KALSHI else None)
 
         spot_positions = {}
         for asset, pair in self.config.app.kraken.pairs.items():
@@ -440,7 +498,7 @@ class Engine:
 
     async def submit(self, intent: OrderIntent) -> Decision:
         """Risk-check an intent, execute it on the paper venue, and write the decision to the ledger."""
-        verdict = self.risk.check(intent, self.risk_state())
+        verdict = self.risk.check(intent, self.risk_state(intent))
         mode = self.mode_for(intent.venue)
         decision = Decision(
             ts=clock.now(), strategy_id=intent.strategy_id, venue=intent.venue, symbol=intent.symbol, action=intent.action, side=intent.side,
@@ -730,6 +788,7 @@ _RISK_LABELS = (
     ("daily loss limit", "daily loss limit"),
     ("cooling down", "cooldown after a loss"),
     ("position limit", "position limit"),
+    ("event limit", "event limit"),
     ("exposure limit", "exposure limit"),
 )
 

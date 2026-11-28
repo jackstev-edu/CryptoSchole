@@ -9,6 +9,7 @@ principle).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, ClassVar, Protocol
 
@@ -23,6 +24,19 @@ KALSHI = "kalshi"
 KRAKEN_SPOT = "kraken_spot"
 KRAKEN_FUTURES = "kraken_futures"
 VENUES = (KALSHI, KRAKEN_SPOT, KRAKEN_FUTURES)
+
+
+def event_key(asset: str, close_ts: float | None) -> str | None:
+    """Names "one coin settling at one time", e.g. ``BTC 2026-11-28 22:00Z``.
+
+    Every Kalshi contract on the same coin that settles at the same moment pays off on the
+    same number: all the above/below strikes, and the range buckets listed as a separate
+    Kalshi event. They are close to one bet, so risk is capped on this key rather than on
+    Kalshi's event ticker.
+    """
+    if not asset or not close_ts:
+        return None
+    return f"{asset} {datetime.fromtimestamp(round(close_ts / 60) * 60, tz=UTC):%Y-%m-%d %H:%M}Z"
 
 
 @dataclass
@@ -85,7 +99,8 @@ class Context(Protocol):
     def quote(self, market: MarketState) -> ModelQuote | None: ...
     def kalshi_positions(self, strategy_id: str | None = None) -> list[Any]: ...
     def kalshi_cash(self) -> float: ...
-    def kalshi_delta(self, asset: str, ignore_last_seconds: float = 0.0) -> float: ...
+    def kalshi_event_headroom(self, market: MarketState) -> float: ...
+    def kalshi_delta(self, asset: str, ignore_last_seconds: float = 0.0, max_gamma_usd_per_pct: float | None = None) -> float: ...
     def futures_position(self, symbol: str) -> float: ...
     def futures_min_size(self, symbol: str) -> float: ...
     def kraken_pair(self, asset: str) -> str: ...

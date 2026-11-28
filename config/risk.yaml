@@ -5,6 +5,8 @@
 kalshi:
   max_position_per_market_usd: 50      # cost basis in any single contract
   max_total_exposure_usd: 400          # cost basis across all open Kalshi positions
+  max_exposure_per_event_usd: 50       # cost basis in one coin settling at one time, across ALL its strikes
+                                       # (many strikes on the same expiry are close to a single bet)
 
 kraken_spot:
   max_position_per_market_usd: 6000    # notional per pair
