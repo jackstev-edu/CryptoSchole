@@ -15,6 +15,15 @@ from cryptoschole.settings import ConfigStore
 
 T0 = 1_800_000_000.0  # a fixed "now" for deterministic tests
 
+_SECRET_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "KALSHI_DEMO_API_KEY_ID", "KALSHI_DEMO_PRIVATE_KEY", "KALSHI_DEMO_PRIVATE_KEY_PATH")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_from_real_credentials(monkeypatch):
+    """Tests never see (or use) credentials that happen to be set on the developer's machine."""
+    for name in _SECRET_ENV:
+        monkeypatch.delenv(name, raising=False)
+
 
 class FakeClock:
     def __init__(self, start: float = T0) -> None:
@@ -142,3 +151,93 @@ def kalshi_market(
         "open_interest_fp": "1200.00",
         **extra,
     }
+
+
+# --------------------------------------------------------------------------- a small trading world
+
+
+class World:
+    """Engine wired to stubs: one BTC hourly event with strikes around spot, books we control."""
+
+    def __init__(self, config, bus, db, fake_clock) -> None:
+        import httpx
+
+        from cryptoschole.clients.kalshi_http import PROD_BASE, KalshiHTTP
+        from cryptoschole.engine.engine import Engine
+        from cryptoschole.engine.portfolio import Portfolio
+        from cryptoschole.engine.risk import RiskManager
+        from cryptoschole.evaluation.checkpoints import CheckpointRecorder
+        from cryptoschole.evaluation.settlement import SettlementProcessor
+        from cryptoschole.execution.kalshi_shadow import KalshiShadowAdapter
+        from cryptoschole.execution.sim_kraken import SimKraken
+        from cryptoschole.services.kalshi_data import EventState, KalshiData
+        from cryptoschole.services.kraken_account import KrakenAccount
+        from cryptoschole.services.pricing import PricingService
+
+        self.config, self.bus, self.db, self.clock = config, bus, db, fake_clock
+        config.app.engine.autostart = True
+        self.spot = StubSpot()
+        self.vol = StubVol()
+        self.trades: list[dict] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/markets/trades"):
+                return httpx.Response(200, json={"trades": self.trades, "cursor": ""})
+            return httpx.Response(404, json={"error": {"code": "not_found", "message": "stub"}})
+
+        self.http = KalshiHTTP(PROD_BASE, transport=httpx.MockTransport(handler), max_retries=0)
+        self.kalshi = KalshiData(config, bus, self.http, self.spot.price, lambda a, t: self.vol.sigma(a, t).sigma, db)
+        self.pricing = PricingService(config, self.spot, self.vol)
+        self.risk = RiskManager(config, db)
+        self.portfolio = Portfolio(db, config.app.kalshi.bankroll_usd)
+        self.adapter = KalshiShadowAdapter(db, self.portfolio, self.kalshi)
+        self.sim = SimKraken(self.spot.last_price)
+        self.kraken = KrakenAccount(config, bus, self.sim, db)
+        self.checkpoints = CheckpointRecorder(config, db, self.kalshi, self.pricing)
+        self.settlement = SettlementProcessor(db, bus, self.portfolio, self.checkpoints, self.risk, self.spot)
+        self.kalshi.settlement_listeners.append(self.settlement.on_event_settled)
+        self.kalshi.interest = lambda: self.portfolio.open_tickers() | self.checkpoints.open_tickers()
+        self.engine = Engine(config=config, bus=bus, db=db, spot=self.spot, vol=self.vol, kalshi=self.kalshi, pricing=self.pricing,
+                             portfolio=self.portfolio, risk=self.risk, kalshi_adapter=self.adapter, kraken=self.kraken,
+                             checkpoints=self.checkpoints)
+        self.close_ts = fake_clock() + 1800
+        self.event = EventState("KXBTCD-E", "KXBTCD", "BTC", self.close_ts, "BTC price?")
+        self.kalshi.events["KXBTCD-E"] = self.event
+
+    def add_market(self, strike: float, yes_bid: str, yes_ask: str, *, size: str = "500.00", ticker: str | None = None, **kw):
+        """Add an above-strike market with a one-level book on each side at the given quotes."""
+        from decimal import Decimal
+
+        from cryptoschole.execution.orderbook import OrderBook
+        from cryptoschole.pricing.fees import FeeSchedule
+        from cryptoschole.services.kalshi_data import parse_market
+
+        ticker = ticker or f"KXBTCD-E-T{strike:.2f}"
+        raw = kalshi_market(ticker, event="KXBTCD-E", floor=strike, yes_bid=yes_bid, yes_ask=yes_ask,
+                            close_time=clock.iso(self.close_ts), open_time=clock.iso(self.close_ts - 3600), **kw)
+        market = parse_market(raw, "KXBTCD", "BTC", FeeSchedule())
+        market.tracked = True
+        no_bid = Decimal(1) - Decimal(yes_ask)
+        market.book = OrderBook.from_api({"yes_dollars": [[yes_bid, size]], "no_dollars": [[str(no_bid), size]]})
+        self.event.markets[ticker] = market
+        return market
+
+    async def ready_kraken(self) -> None:
+        await self.sim.ensure_ready()
+        self.kraken.instruments = await self.sim.instruments()
+        await self.kraken.refresh_spot()
+        await self.kraken.refresh_futures()
+
+    def decisions(self, **filters):
+        from sqlmodel import select
+
+        from cryptoschole.db import Decision
+
+        with self.db.session() as s:
+            rows = list(s.exec(select(Decision).order_by(Decision.id)).all())
+        return [r for r in rows if all(getattr(r, k) == v for k, v in filters.items())]
+
+
+@pytest.fixture
+def world(config, bus, db, fake_clock) -> World:
+    return World(config, bus, db, fake_clock)

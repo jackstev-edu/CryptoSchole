@@ -66,6 +66,21 @@ class FeeSchedule:
             return ceil_to_cent(rate * c)
         return ceil_to_cent(rate * c * p * (1 - p))
 
+    def order_fee(self, levels: list[tuple[Decimal, Decimal]], *, maker: bool = False) -> Decimal:
+        """Fee for one order filled at several (price, count) levels: summed exactly, rounded up once.
+
+        Kalshi's per-order accumulator makes the total converge to this.
+        """
+        rate = self.maker_rate if maker else self.taker_rate
+        if rate == 0:
+            return Decimal(0)
+        raw = Decimal(0)
+        for price, count in levels:
+            p, c = D(price), D(count)
+            if c > 0 and 0 < p < 1:
+                raw += rate * c if self.fee_type == "flat" else rate * c * p * (1 - p)
+        return ceil_to_cent(raw) if raw > 0 else Decimal(0)
+
     def fee_per_contract(self, count: Decimal | int | str, price: Decimal | str, *, maker: bool = False) -> Decimal:
         c = D(count)
         return self.fee(c, price, maker=maker) / c if c > 0 else Decimal(0)

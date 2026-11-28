@@ -19,6 +19,11 @@ from sqlmodel import Field, Session, SQLModel, create_engine
 from . import clock
 
 
+def _now() -> float:
+    """Looked up at call time so tests (and anything else) can replace ``clock.now``."""
+    return clock.now()
+
+
 class DecimalText(TypeDecorator):
     """Exact Decimal stored as TEXT (SQLite has no decimal type)."""
 
@@ -106,7 +111,7 @@ class KalshiMarket(SQLModel, table=True):
     result: str = ""
     expiration_value: float | None = None
     settled_ts: float | None = None
-    updated_ts: float = Field(default_factory=clock.now)
+    updated_ts: float = Field(default_factory=_now)
 
 
 class Settlement(SQLModel, table=True):
@@ -119,7 +124,7 @@ class Settlement(SQLModel, table=True):
     proxy_value: float | None = None  # our own average of the proxy over the same window
     basis: float | None = None  # proxy − official
     close_ts: float
-    settled_ts: float = Field(default_factory=clock.now)
+    settled_ts: float = Field(default_factory=_now)
 
 
 # --------------------------------------------------------------------------- evaluation
@@ -156,7 +161,7 @@ class Decision(SQLModel, table=True):
     """Every order intent, risk verdict, skip and settlement, with its full input snapshot."""
 
     id: int | None = Field(default=None, primary_key=True)
-    ts: float = Field(default_factory=clock.now, index=True)
+    ts: float = Field(default_factory=_now, index=True)
     strategy_id: str = Field(default="", index=True)
     venue: str = Field(default="", index=True)  # kalshi | kraken_spot | kraken_futures | system
     symbol: str = Field(default="", index=True)
@@ -173,7 +178,7 @@ class Decision(SQLModel, table=True):
 
 class Fill(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    ts: float = Field(default_factory=clock.now, index=True)
+    ts: float = Field(default_factory=_now, index=True)
     venue: str = Field(index=True)
     mode: str = ""
     symbol: str = Field(index=True)
@@ -208,7 +213,7 @@ class Position(SQLModel, table=True):
     realized_pnl: Decimal = dec(default=Decimal(0))
     payout: Decimal | None = dec(nullable=True)
     status: str = Field(default="open", index=True)  # open | closed | settled
-    opened_ts: float = Field(default_factory=clock.now)
+    opened_ts: float = Field(default_factory=_now)
     closed_ts: float | None = Field(default=None, index=True)
     close_ts: float | None = None  # market expiry
     entry_edge: float | None = None
@@ -220,7 +225,7 @@ class RestingOrder(SQLModel, table=True):
     """Shadow maker orders waiting for a trade to print through their price."""
 
     id: int | None = Field(default=None, primary_key=True)
-    ts: float = Field(default_factory=clock.now)
+    ts: float = Field(default_factory=_now)
     venue: str = "kalshi"
     mode: str = "shadow"
     symbol: str = Field(index=True)
@@ -253,8 +258,8 @@ class StrategyRow(SQLModel, table=True):
     params: dict | None = js()
     status: str = "stopped"  # running | paused | stopped
     state: dict | None = js()
-    created_ts: float = Field(default_factory=clock.now)
-    updated_ts: float = Field(default_factory=clock.now)
+    created_ts: float = Field(default_factory=_now)
+    updated_ts: float = Field(default_factory=_now)
 
 
 class SkipStat(SQLModel, table=True):
@@ -290,14 +295,14 @@ class NewsItem(SQLModel, table=True):
     source: str = Field(index=True)
     link: str
     published_ts: float = Field(index=True)
-    fetched_ts: float = Field(default_factory=clock.now)
+    fetched_ts: float = Field(default_factory=_now)
     tags: list | None = js()
     sentiment: str | None = None
 
 
 class BacktestRun(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
-    ts: float = Field(default_factory=clock.now)
+    ts: float = Field(default_factory=_now)
     params: dict | None = js()
     result: dict | None = js()
 

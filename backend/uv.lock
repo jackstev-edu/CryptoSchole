@@ -232,6 +232,7 @@ name = "cryptoschole"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "anthropic" },
     { name = "cryptography" },
     { name = "defusedxml" },
     { name = "fastapi" },
@@ -248,11 +249,6 @@ dependencies = [
     { name = "websockets" },
 ]
 
-[package.optional-dependencies]
-sentiment = [
-    { name = "anthropic" },
-]
-
 [package.dev-dependencies]
 dev = [
     { name = "pytest" },
@@ -263,7 +259,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anthropic", marker = "extra == 'sentiment'", specifier = ">=0.40" },
+    { name = "anthropic", specifier = ">=0.80" },
     { name = "cryptography", specifier = ">=43" },
     { name = "defusedxml", specifier = ">=0.7" },
     { name = "fastapi", specifier = ">=0.115" },
@@ -279,7 +275,6 @@ requires-dist = [
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
     { name = "websockets", specifier = ">=13" },
 ]
-provides-extras = ["sentiment"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -193,7 +193,7 @@ class NewsFeed(_Model):
 
 class SentimentConfig(_Model):
     enabled: bool = Field(False, description="Tag headlines bullish / bearish / neutral with an LLM. Needs ANTHROPIC_API_KEY.")
-    model: str = "claude-haiku-5-5"
+    model: str = Field("claude-opus-5-5", description="Claude model used for tagging. A smaller model such as claude-haiku-5-5 costs far less.")
     max_headlines_per_run: int = Field(20, ge=1, le=100)
 
 

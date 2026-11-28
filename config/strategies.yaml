@@ -1,0 +1,37 @@
+# Strategies created on the very first launch (when the ledger is empty).
+# After that, strategies live in the database: create, edit, start and stop them
+# from the Strategies page. Every parameter is validated against the strategy's schema.
+
+seeds:
+  - id: kalshi-edge
+    type: kalshi_edge
+    name: "Kalshi edge · lognormal"
+    autostart: true
+    params:
+      model: lognormal
+      min_edge: 0.03          # 3 cents after fees and slippage
+      kelly_fraction: 0.25    # quarter Kelly
+      slippage_buffer: 0.005
+      max_position_usd: 25
+
+  - id: kalshi-hedge
+    type: kalshi_delta_hedge
+    name: "Kalshi delta hedge · futures"
+    autostart: true
+    params:
+      hedge_ratio: 1.0
+      band_usd: 75
+      max_notional_usd: 5000
+
+  - id: replicator-btc
+    type: replicator
+    name: "Synthetic 24 h BTC call"
+    autostart: false          # start it yourself from the Kraken Desk or Strategies page
+    params:
+      asset: BTC
+      option_type: call
+      quantity: 0.05
+      expiry_hours: 24
+      sigma_source: dvol
+      band_type: fixed
+      band: 0.002
