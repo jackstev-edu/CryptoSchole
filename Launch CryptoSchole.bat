@@ -4,18 +4,32 @@ rem  CryptoSchole launcher (Windows). Double-click to start the dashboard.
 rem  Paper trading only - no real money can be traded by this app.
 rem
 rem  Options:
-rem    --dry-run   check every step without starting anything (used in CI)
+rem    --dry-run   check every step without starting or installing anything (CI)
+rem    --build     build the app from this folder instead of downloading it
+rem    --pull      download the ready-made app even inside a git clone
 rem    --wsl       Docker-free fallback: run natively inside WSL Ubuntu
 rem ============================================================================
 setlocal EnableExtensions EnableDelayedExpansion
 title CryptoSchole
-cd /d "%~dp0"
+rem Capture our own location first: %~dp0 can change meaning after "cd" when the
+rem launcher was started through a relative path.
+set "HERE=%~dp0"
+set "SELF=%~f0"
+cd /d "%HERE%"
 
 set "DRYRUN=0"
 set "WSLMODE=0"
+set "SOURCE="
 for %%A in (%*) do (
   if /i "%%~A"=="--dry-run" set "DRYRUN=1"
   if /i "%%~A"=="--wsl" set "WSLMODE=1"
+  if /i "%%~A"=="--build" set "SOURCE=build"
+  if /i "%%~A"=="--pull" set "SOURCE=pull"
+)
+rem A git clone builds from source (what you see is what runs).
+rem An installed copy downloads the ready-made image (much faster).
+if not defined SOURCE (
+  if exist ".git" (set "SOURCE=build") else (set "SOURCE=pull")
 )
 
 set "PORT=8787"
@@ -25,7 +39,9 @@ if exist ".env" (
   )
 )
 set "URL=http://localhost:%PORT%"
-set "MARKER=%~dp0.cryptoschole-shortcut-offered"
+set "MARKER=%HERE%.cryptoschole-shortcut-offered"
+set "ENGINE_WAIT=120"
+set "FRESH_DOCKER=0"
 
 echo.
 echo   CryptoSchole  -  Black-Scholes paper trading for Kalshi and Kraken
@@ -71,40 +87,26 @@ if exist ".env" (
 if "%WSLMODE%"=="1" goto :wsl
 
 rem ---- step 3: Docker installed? ----------------------------------------------
-set "DD_EXE="
-for %%P in (
-  "%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
-  "%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"
-  "%LOCALAPPDATA%\Docker\Docker Desktop.exe"
-  "%ProgramW6432%\Docker\Docker\Docker Desktop.exe"
-) do (
-  if not defined DD_EXE if exist "%%~P" set "DD_EXE=%%~P"
+call :find_docker
+where docker >nul 2>&1
+if not errorlevel 1 goto :docker_present
+
+echo   [..] Docker Desktop is not installed yet. CryptoSchole runs inside it.
+if "%DRYRUN%"=="1" (
+  echo   [dry-run] would offer to install Docker Desktop ^(winget, or a direct download^)
+  goto :dryrun_done
+)
+call :install_docker
+if errorlevel 1 goto :fail
+call :find_docker
+where docker >nul 2>&1
+if errorlevel 1 (
+  echo   [x] Docker Desktop was installed but Windows needs a restart to finish.
+  call :resume_after_restart
+  goto :fail_quiet
 )
 
-where docker >nul 2>&1
-if errorlevel 1 (
-  rem docker.exe is not on PATH; Docker Desktop keeps a copy next to itself.
-  if defined DD_EXE (
-    for %%D in ("!DD_EXE!") do set "PATH=%%~dpDresources\bin;!PATH!"
-  )
-)
-where docker >nul 2>&1
-if errorlevel 1 (
-  echo   [x] Docker Desktop is not installed.
-  echo.
-  echo       CryptoSchole runs inside Docker so that it works the same on every PC.
-  echo       1. Install Docker Desktop ^(free for personal use^) from the page that opens now.
-  echo       2. Restart your PC if the installer asks.
-  echo       3. Double-click "Launch CryptoSchole.bat" again.
-  echo.
-  echo       No Docker? Run:  "Launch CryptoSchole.bat" --wsl
-  if "%DRYRUN%"=="1" (
-    echo   [dry-run] would open https://www.docker.com/products/docker-desktop/
-    goto :dryrun_done
-  )
-  start "" "https://www.docker.com/products/docker-desktop/"
-  goto :fail
-)
+:docker_present
 echo   [ok] Docker is installed
 
 rem ---- step 4: Docker engine running? -----------------------------------------
@@ -113,7 +115,7 @@ if not errorlevel 1 goto :engine_ok
 
 if "%DRYRUN%"=="1" (
   if defined DD_EXE (
-    echo   [dry-run] Docker engine is not running; would start "!DD_EXE!" and wait up to 120 s
+    echo   [dry-run] Docker engine is not running; would start "!DD_EXE!" and wait up to %ENGINE_WAIT% s
   ) else (
     echo   [dry-run] Docker engine is not running and Docker Desktop.exe was not found in the standard places
   )
@@ -126,14 +128,25 @@ if not defined DD_EXE (
   goto :fail
 )
 echo   [..] Starting Docker Desktop ^(this can take a minute^)
+if "%FRESH_DOCKER%"=="1" (
+  echo        Docker Desktop will open a window the first time:
+  echo          1. Click "Accept" on its terms.
+  echo          2. You can skip the sign-in and the survey.
+  echo        I will carry on as soon as it is ready.
+)
 start "" "!DD_EXE!"
 set /a WAITED=0
 :wait_engine
 docker info >nul 2>&1
-if not errorlevel 1 goto :engine_ok
-if !WAITED! geq 120 (
+if not errorlevel 1 goto :engine_started
+if !WAITED! geq %ENGINE_WAIT% (
   echo.
-  echo   [x] Docker Desktop did not finish starting within 120 seconds.
+  if "%FRESH_DOCKER%"=="1" (
+    echo   [x] Docker Desktop is installed but not ready yet. It usually needs one restart.
+    call :resume_after_restart
+    goto :fail_quiet
+  )
+  echo   [x] Docker Desktop did not finish starting within %ENGINE_WAIT% seconds.
   echo       Open Docker Desktop, wait for "Engine running", then launch again.
   echo       If it asks to enable WSL 2 or virtualization, accept and restart your PC.
   goto :fail
@@ -143,6 +156,8 @@ set /a WAITED+=3
 <nul set /p "=."
 goto :wait_engine
 
+:engine_started
+echo.
 :engine_ok
 echo   [ok] Docker engine is running
 
@@ -163,29 +178,59 @@ if "%DRYRUN%"=="1" (
     goto :fail
   )
   echo   [ok] docker-compose.yml is valid
-  echo   [dry-run] would run: docker compose up -d --build
+  if "%SOURCE%"=="pull" (
+    echo   [dry-run] would run: docker compose pull, then docker compose up -d
+    echo   [dry-run] ^(falls back to a local build if the download is not available^)
+  ) else (
+    echo   [dry-run] would run: docker compose up -d --build
+  )
   echo   [dry-run] would wait for %URL%/api/health and open %URL%
   goto :dryrun_done
 )
 
-rem ---- step 5: build and start ------------------------------------------------
+rem ---- step 5: get the app and start it ---------------------------------------
 echo.
-echo   [..] Building and starting CryptoSchole.
+if "%SOURCE%"=="build" goto :build_local
+
+echo   [..] Downloading the newest CryptoSchole ^(about 300 MB the first time, seconds after that^)
+echo.
+docker compose pull
+if not errorlevel 1 goto :start_pulled
+echo.
+for /f "delims=" %%I in ('docker compose config --images 2^>nul') do set "IMAGE=%%I"
+docker image inspect "!IMAGE!" >nul 2>&1
+if not errorlevel 1 (
+  echo   [!] Could not check for a newer version ^(offline?^). Starting the copy you already have.
+  goto :start_pulled
+)
+echo   [!] The ready-made download is not available right now. Building it on this PC instead.
+goto :build_local
+
+:start_pulled
+docker compose up -d --no-build
+if errorlevel 1 goto :start_failed
+goto :wait_for_health
+
+:build_local
+echo   [..] Building and starting CryptoSchole on this PC.
 echo        The first build downloads about 1 GB and takes a few minutes.
 echo        Later starts take a few seconds.
 echo.
 docker compose up -d --build
-if errorlevel 1 (
-  echo.
-  echo   [x] Docker could not build or start CryptoSchole.
-  echo       The messages above say why. Common fixes:
-  echo         - check your internet connection and launch again
-  echo         - make sure nothing else is using port %PORT%
-  echo         - in Docker Desktop choose Troubleshoot, then Restart
-  goto :fail
-)
+if errorlevel 1 goto :start_failed
+goto :wait_for_health
+
+:start_failed
+echo.
+echo   [x] Docker could not start CryptoSchole.
+echo       The messages above say why. Common fixes:
+echo         - check your internet connection and launch again
+echo         - make sure nothing else is using port %PORT%
+echo         - in Docker Desktop choose Troubleshoot, then Restart
+goto :fail
 
 rem ---- step 6: wait for health ------------------------------------------------
+:wait_for_health
 echo.
 echo   [..] Waiting for the engine to report healthy
 set /a WAITED=0
@@ -217,20 +262,111 @@ rem ---- step 8: offer a desktop shortcut once ---------------------------------
 if exist "%MARKER%" goto :done
 > "%MARKER%" echo offered
 echo.
-choice /c YN /n /t 30 /d N /m "  Put a CryptoSchole icon on your desktop and Start menu? [Y/N] "
+choice /c YN /n /t 30 /d Y /m "  Put a CryptoSchole icon on your desktop and Start menu? [Y/N] "
 if errorlevel 2 goto :done
 if errorlevel 1 (
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\install-shortcut.ps1"
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%scripts\install-shortcut.ps1"
 )
 
 :done
 echo.
-echo   To stop:  double-click "Stop CryptoSchole.bat"   ^(your paper balances are kept^)
+echo   To stop:    double-click "Stop CryptoSchole.bat"     ^(your paper balances are kept^)
+echo   To update:  double-click "Update CryptoSchole.bat"
 echo   This window can be closed.
 echo.
 ping -n 6 127.0.0.1 >nul
 endlocal
 exit /b 0
+
+rem ============================================================================
+rem  helpers
+rem ============================================================================
+
+:find_docker
+rem Finds Docker Desktop.exe and makes sure docker.exe is on PATH for this window.
+set "DD_EXE="
+for %%P in (
+  "%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
+  "%LOCALAPPDATA%\Programs\DockerDesktop\Docker Desktop.exe"
+  "%LOCALAPPDATA%\Docker\Docker Desktop.exe"
+  "%ProgramW6432%\Docker\Docker\Docker Desktop.exe"
+) do (
+  if not defined DD_EXE if exist "%%~P" set "DD_EXE=%%~P"
+)
+where docker >nul 2>&1
+if errorlevel 1 (
+  if defined DD_EXE (
+    for %%D in ("!DD_EXE!") do set "PATH=%%~dpDresources\bin;!PATH!"
+  )
+)
+exit /b 0
+
+:install_docker
+rem Installs Docker Desktop after asking. Returns 0 when the installer finished.
+echo.
+echo   Docker Desktop is free for personal use. I can install it for you now:
+echo     - about 600 MB to download, about 5 minutes
+echo     - Windows will ask "Do you want to allow this app to make changes?"
+echo       Please click Yes.
+echo.
+choice /c YN /n /m "  Install Docker Desktop now? [Y/N] "
+if errorlevel 2 (
+  echo.
+  echo   No problem. To install it yourself, use the page that opens now, then
+  echo   double-click "Launch CryptoSchole.bat" again.
+  start "" "https://www.docker.com/products/docker-desktop/"
+  exit /b 1
+)
+echo.
+where winget >nul 2>&1
+if errorlevel 1 goto :install_docker_direct
+echo   [..] Installing Docker Desktop with the Windows package manager
+winget install -e --id Docker.DockerDesktop --accept-package-agreements --accept-source-agreements
+if not errorlevel 1 goto :install_docker_ok
+echo   [!] The Windows package manager could not finish. Trying a direct download instead.
+
+:install_docker_direct
+set "DD_ARCH=amd64"
+if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "DD_ARCH=arm64"
+set "DD_SETUP=%TEMP%\DockerDesktopInstaller.exe"
+echo   [..] Downloading the Docker Desktop installer
+curl -fL --retry 3 -o "%DD_SETUP%" "https://desktop.docker.com/win/main/%DD_ARCH%/Docker%%20Desktop%%20Installer.exe"
+if errorlevel 1 (
+  echo   [x] The download did not finish. Check your internet connection and launch again.
+  exit /b 1
+)
+echo   [..] Running the installer ^(click Yes when Windows asks^)
+start /wait "" "%DD_SETUP%" install
+if errorlevel 1 (
+  echo   [x] The Docker Desktop installer did not finish. You can run it again from:
+  echo       "%DD_SETUP%"
+  exit /b 1
+)
+del /q "%DD_SETUP%" >nul 2>&1
+
+:install_docker_ok
+echo   [ok] Docker Desktop is installed
+set "FRESH_DOCKER=1"
+set "ENGINE_WAIT=240"
+exit /b 0
+
+:resume_after_restart
+rem Asks Windows to run this launcher once after the next sign-in.
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce" /v CryptoSchole /t REG_SZ /d "\"%SELF%\"" /f >nul 2>&1
+echo.
+echo       Please restart your PC now.
+echo       CryptoSchole will continue by itself after you sign in again.
+echo       ^(If it does not, just double-click "Launch CryptoSchole.bat".^)
+exit /b 0
+
+:check_health
+where curl >nul 2>&1
+if errorlevel 1 (
+  powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 '%URL%/api/health'; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
+) else (
+  curl -fsS --max-time 3 "%URL%/api/health" >nul 2>&1
+)
+exit /b %errorlevel%
 
 rem ---- Docker-free fallback ---------------------------------------------------
 :wsl
@@ -260,20 +396,18 @@ if errorlevel 1 (
 endlocal
 exit /b 0
 
-:check_health
-where curl >nul 2>&1
-if errorlevel 1 (
-  powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 '%URL%/api/health'; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
-) else (
-  curl -fsS --max-time 3 "%URL%/api/health" >nul 2>&1
-)
-exit /b %errorlevel%
-
 :dryrun_done
 echo.
 echo   [dry-run] Finished. No containers were started and nothing was changed.
 endlocal
 exit /b 0
+
+:fail_quiet
+echo.
+echo   Press any key to close this window.
+pause >nul
+endlocal
+exit /b 1
 
 :fail
 echo.

@@ -2,7 +2,8 @@
 # CryptoSchole: one container, one port (8787). Paper trading only.
 
 # ---- stage 1: build the frontend ---------------------------------------------
-FROM node:22-bookworm-slim AS frontend
+# (built once on the build machine's own architecture; the output is plain static files)
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund

@@ -3,10 +3,12 @@ name: cryptoschole
 
 services:
   app:
+    # The launcher downloads this ready-made image (published by CI on every push to
+    # main). Inside a git clone, or with --build, it is built from this folder instead.
+    image: ${CRYPTOSCHOLE_IMAGE:-ghcr.io/jackstev-edu/cryptoschole:latest}
     build:
       context: .
       dockerfile: Dockerfile
-    image: cryptoschole:local
     container_name: cryptoschole
     restart: unless-stopped
     ports:

@@ -82,25 +82,98 @@ jobs:
         run: docker compose down -v
 
   windows-launcher:
-    name: Windows launcher dry-run + shortcut script
+    name: Windows installer + launcher dry-run + shortcut script
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Launcher --dry-run
+      - name: Batch files have Windows line endings
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem -Filter *.bat) {
+            $bytes = [IO.File]::ReadAllBytes($f.FullName)
+            $lf = ($bytes | Where-Object { $_ -eq 10 }).Count
+            $crlf = ([regex]::Matches([Text.Encoding]::ASCII.GetString($bytes), "`r`n")).Count
+            if ($lf -ne $crlf) { throw "$($f.Name) has bare LF line endings" }
+          }
+      - name: Launcher --dry-run (build from clone)
         shell: cmd
         run: call "Launch CryptoSchole.bat" --dry-run
+      - name: Launcher --dry-run --pull (installed copy)
+        shell: cmd
+        run: call "Launch CryptoSchole.bat" --dry-run --pull
       - name: Launcher --wsl --dry-run
         shell: cmd
         run: call "Launch CryptoSchole.bat" --wsl --dry-run
+      - name: Installer --dry-run
+        shell: cmd
+        run: call "Install CryptoSchole.bat" --dry-run
+      - name: Installer really installs into a fresh folder (no launch)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'cs-install'
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Dir $dir -NoLaunch -Ref $env:GITHUB_REF_NAME
+          if ($LASTEXITCODE -ne 0) { throw 'install failed' }
+          foreach ($f in 'Launch CryptoSchole.bat', 'docker-compose.yml', 'scripts\install-shortcut.ps1', 'config\app.yaml') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "missing $f" }
+          }
+          Set-Content (Join-Path $dir '.env') 'CRYPTOSCHOLE_PORT=8787'
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1 -Dir $dir -NoLaunch -Ref $env:GITHUB_REF_NAME
+          if ((Get-Content (Join-Path $dir '.env')) -ne 'CRYPTOSCHOLE_PORT=8787') { throw '.env was not preserved by the update' }
+          cmd /c "cd /d `"$dir`" && call `"Launch CryptoSchole.bat`" --dry-run"
+          if ($LASTEXITCODE -ne 0) { throw 'installed launcher dry-run failed' }
       - name: Shortcut script (test mode)
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-shortcut.ps1 -Test
 
   unix-launcher:
-    name: macOS / Linux launcher dry-run
+    name: macOS / Linux installer + launcher dry-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: test -x launch-cryptoschole.sh && test -x "Launch CryptoSchole.command" && test -x scripts/run-native.sh
+      - run: test -x launch-cryptoschole.sh && test -x "Launch CryptoSchole.command" && test -x scripts/run-native.sh && test -x scripts/install.sh
       - run: ./launch-cryptoschole.sh --dry-run
+      - run: ./launch-cryptoschole.sh --dry-run --pull
       - run: ./launch-cryptoschole.sh --native --dry-run
+      - name: Installer installs into a fresh folder (no launch) and keeps .env on update
+        run: |
+          CRYPTOSCHOLE_DIR="$RUNNER_TEMP/cs" CRYPTOSCHOLE_REF="$GITHUB_REF_NAME" CRYPTOSCHOLE_NO_LAUNCH=1 CRYPTOSCHOLE_NO_GIT=1 bash scripts/install.sh
+          test -x "$RUNNER_TEMP/cs/launch-cryptoschole.sh" && test -f "$RUNNER_TEMP/cs/config/app.yaml"
+          echo "CRYPTOSCHOLE_PORT=8787" > "$RUNNER_TEMP/cs/.env"
+          CRYPTOSCHOLE_DIR="$RUNNER_TEMP/cs" CRYPTOSCHOLE_REF="$GITHUB_REF_NAME" CRYPTOSCHOLE_NO_LAUNCH=1 CRYPTOSCHOLE_NO_GIT=1 bash scripts/install.sh
+          grep -qx "CRYPTOSCHOLE_PORT=8787" "$RUNNER_TEMP/cs/.env"
+          (cd "$RUNNER_TEMP/cs" && ./launch-cryptoschole.sh --dry-run --pull)
+
+  publish:
+    name: Publish ready-made image (ghcr.io) for one-click installs
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend, docker, windows-launcher, unix-launcher]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image name (lower case)
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.name.outputs.image }}:latest
+            ${{ steps.name.outputs.image }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=CryptoSchole - Black-Scholes paper trading (paper mode only)
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

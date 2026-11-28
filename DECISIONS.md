@@ -40,6 +40,36 @@ Facts were checked against the live APIs on **28 Nov 2026**.
   variable is set, and the launchers check `.env` for one before starting.
 - The **kill switch** is latched in SQLite, so it survives restarts until re-armed.
 
+## Installation decisions (owner request: one or two clicks for a non-technical user)
+
+- **One file to download.** `Install CryptoSchole.bat` (published as the release
+  asset `Install-CryptoSchole.bat`) fetches the app into `%USERPROFILE%\CryptoSchole`
+  — no git, no unzipping — and runs the launcher. macOS / Linux have the same
+  flow as `scripts/install.sh`. Running either again is the **update**: `.env`,
+  `keys/`, `data/` and an existing `config/` are never overwritten.
+- **The launcher installs Docker Desktop itself** when it is missing: it explains
+  what will happen, asks once, uses `winget` (falling back to Docker's own
+  installer), tells the user exactly which prompts to accept, and if Windows needs
+  a restart it registers a one-time `RunOnce` entry so the launch resumes by itself.
+  We do **not** pass `--accept-license` for the user; accepting Docker's terms stays
+  their own click.
+- **Ready-made image.** CI publishes `ghcr.io/jackstev-edu/cryptoschole:latest`
+  (amd64 + arm64) on every green push to `main`. An *installed* copy downloads it
+  (~300 MB, about a minute) instead of building (~1 GB of downloads, several
+  minutes). This deviates from the brief's literal `docker compose up -d --build`:
+  - inside a **git clone** the launcher still builds from source (`--build`), so
+    what you see in the folder is what runs;
+  - an **installed copy** pulls (`--pull`), and if the download is unavailable it
+    falls back to the copy already on disk (offline) or to a local build.
+- **Staying streamlined as the project grows:** there is one install script per OS
+  and the `.bat` files are thin wrappers around it; CI really runs the installer
+  into a fresh folder, checks that an update preserves `.env`, and dry-runs every
+  launcher on Windows and Linux on each push. New runtime dependencies go into the
+  image, not onto the user's PC, so the click count does not grow.
+- `%~dp0` is captured once at the top of each batch file. cmd re-evaluates it
+  against the *current* directory when a script was started through a relative
+  path, which broke the launcher after its own `cd` (found by testing).
+
 ## Product decisions
 
 - **Shadow mode is the default** for Kalshi (simulated fills against the real
