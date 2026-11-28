@@ -44,12 +44,23 @@ for (const [name, route] of PAGES) {
   });
 }
 
-test("screenshot light theme", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("cs-theme", "light"));
+test("screenshot dark theme", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("cs-theme-2", "dark"));
   await page.goto("/kalshi");
   await page.waitForTimeout(3500);
   await fitToContent(page);
-  await page.screenshot({ path: path.join(OUT, "10-kalshi-desk-light.png") });
+  await page.screenshot({ path: path.join(OUT, "10-kalshi-desk-dark.png") });
+});
+
+test("screenshot explainers and unfolded detail", async ({ page }) => {
+  await page.goto("/kalshi");
+  await page.waitForTimeout(3500);
+  await page.getByRole("button", { name: "How to read this page" }).click();
+  await page.locator('[data-fold="kalshi-ladder"]').getByRole("button", { name: "Show" }).click();
+  await page.locator('[data-fold="kalshi-ladder"]').getByRole("button", { name: "What is this?" }).click();
+  await page.waitForTimeout(500);
+  await fitToContent(page);
+  await page.screenshot({ path: path.join(OUT, "14-kalshi-desk-explained.png") });
 });
 
 test("screenshot phone", async ({ page }) => {

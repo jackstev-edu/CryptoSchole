@@ -70,7 +70,7 @@ function Field({ name, prop, value, onChange, error }: { name: string; prop: Jso
           const key = String(o);
           const on = list.includes(key);
           return (
-            <button key={key} type="button" aria-pressed={on} onClick={() => onChange(on ? list.filter((x) => x !== key) : [...list, key])} className={cn("cursor-pointer rounded border px-2 py-1 text-xs", on ? "border-accent bg-accent/15 text-ink" : "border-line-strong text-ink-3")}>
+            <button key={key} type="button" aria-pressed={on} onClick={() => onChange(on ? list.filter((x) => x !== key) : [...list, key])} className={cn("cursor-pointer rounded border px-2 py-1 text-sm", on ? "border-accent bg-accent/15 text-ink" : "border-line-strong text-ink-3")}>
               {on ? "✓ " : ""}
               {key}
             </button>
@@ -86,14 +86,14 @@ function Field({ name, prop, value, onChange, error }: { name: string; prop: Jso
   const range = rangeText(base);
   return (
     <div>
-      <label htmlFor={id} className="mb-1 flex items-center gap-1 text-xs font-medium text-ink">
+      <label htmlFor={id} className="mb-1 flex items-center gap-1 text-sm font-medium text-ink">
         {titleCase(name)}
         {prop.description ? <Hint text={prop.description + (range ? ` (${range})` : "")} /> : null}
-        {nullable ? <span className="text-[10px] font-normal text-ink-3">optional</span> : null}
+        {nullable ? <span className="text-xs font-normal text-ink-3">optional</span> : null}
       </label>
       {control}
       {error ? (
-        <div role="alert" className="mt-1 text-[11px] text-critical">
+        <div role="alert" className="mt-1 text-xs text-critical">
           ⚠ {error}
         </div>
       ) : null}
@@ -148,11 +148,11 @@ function StrategyForm({ types, existing, onDone }: { types: StrategyType[]; exis
   };
   const invalid = Object.keys(errors).length > 0;
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {!existing ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="strategy-type" className="mb-1 block text-xs font-medium text-ink">Type</label>
+            <label htmlFor="strategy-type" className="mb-1 block text-sm font-medium text-ink">Type</label>
             <Select id="strategy-type" value={typeKey} className="w-full" onChange={(e) => { const t = types.find((x) => x.type === e.target.value); setTypeKey(e.target.value); setValues(t?.defaults ?? {}); setPreset(""); setServerErrors({}); }}>
               {types.map((t) => (
                 <option key={t.type} value={t.type}>
@@ -162,7 +162,7 @@ function StrategyForm({ types, existing, onDone }: { types: StrategyType[]; exis
             </Select>
           </div>
           <div>
-            <label htmlFor="strategy-preset" className="mb-1 flex items-center gap-1 text-xs font-medium text-ink">Preset <Hint text="A starting point. Picking one fills the fields below; you can still change anything." /></label>
+            <label htmlFor="strategy-preset" className="mb-1 flex items-center gap-1 text-sm font-medium text-ink">Preset <Hint text="A starting point. Picking one fills the fields below; you can still change anything." /></label>
             <Select id="strategy-preset" value={preset} className="w-full" onChange={(e) => { setPreset(e.target.value); setValues({ ...type.defaults, ...(type.presets[e.target.value] ?? {}) }); setServerErrors({}); }}>
               <option value="">Defaults</option>
               {Object.keys(type.presets).map((p) => (
@@ -172,9 +172,9 @@ function StrategyForm({ types, existing, onDone }: { types: StrategyType[]; exis
           </div>
         </div>
       ) : null}
-      <p className="text-xs leading-relaxed text-ink-2">{type.description}</p>
+      <p className="text-sm leading-relaxed text-ink-2">{type.description}</p>
       <div>
-        <label htmlFor="strategy-name" className="mb-1 block text-xs font-medium text-ink">Name</label>
+        <label htmlFor="strategy-name" className="mb-1 block text-sm font-medium text-ink">Name</label>
         <Input id="strategy-name" value={name} placeholder={type.label} maxLength={80} onChange={(e) => setName(e.target.value)} />
       </div>
       <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
@@ -209,15 +209,15 @@ function Row({ s, onEdit }: { s: StrategyView; onEdit: () => void }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-ink">{s.name}</span>
+            <span className="text-base font-semibold text-ink">{s.name}</span>
             <StatusBadge status={s.status} />
             <Badge tone="outline">{s.venue.replace("_", " ")}</Badge>
           </div>
-          <div className="mt-0.5 text-xs text-ink-3">
+          <div className="mt-0.5 text-sm text-ink-3">
             {s.label} · <span className="num">{s.id}</span>
           </div>
-          {s.note ? <div className="mt-1 text-xs text-warning">{s.note}</div> : null}
-          <div className="num mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-ink-2">
+          {s.note ? <div className="mt-1 text-sm text-warning">{s.note}</div> : null}
+          <div className="num mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-2">
             {keyParams.map(([k, v]) => (
               <span key={k}>
                 {k.replace(/_/g, " ")}: <b className="font-medium text-ink">{String(v)}</b>
@@ -248,7 +248,7 @@ function Row({ s, onEdit }: { s: StrategyView; onEdit: () => void }) {
           </Button>
         </div>
       </div>
-      {action.error ? <div className="mt-1.5 text-[11px] text-critical">⚠ {action.error.message}</div> : null}
+      {action.error ? <div className="mt-1.5 text-xs text-critical">⚠ {action.error.message}</div> : null}
       <Dialog open={confirm} onOpenChange={setConfirm} title={`Delete “${s.name}”?`} description="The strategy is stopped first. Its past decisions and fills stay in the ledger.">
         <div className="flex justify-end gap-2">
           <Button onClick={() => setConfirm(false)}>Cancel</Button>
@@ -264,27 +264,34 @@ export default function Strategies() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<StrategyView | null>(null);
   return (
-    <div className="space-y-3">
-      <PageTitle title="Strategies" sub="A strategy reads prices and models and proposes orders. Every order still passes the risk manager, and everything trades on paper. Pause keeps positions; Stop also flattens any hedge the strategy holds.">
+    <div className="space-y-4">
+      <PageTitle title="Strategies" sub="A strategy is a set of rules that decides when to trade. Every trade it proposes is checked by the safety rules first, and all of it is practice money."
+        explain={
+          <>
+            <p><b>Start</b> lets a strategy place practice trades. <b>Pause</b> stops new trades but keeps what it holds. <b>Stop</b> also closes any hedge it is holding.</p>
+            <p>Each strategy has settings (its <b>parameters</b>), such as the smallest edge worth trading. Press Edit to change them; every field has an explanation.</p>
+            <p>Nothing here can trade real money.</p>
+          </>
+        }>
         <Button variant="default" onClick={() => setCreating(true)} data-testid="new-strategy">
           <Plus size={14} aria-hidden /> New strategy
         </Button>
       </PageTitle>
       <ErrorNote error={error} />
-      {data && !data.engine.running ? <div className="rounded-md border border-warning/40 bg-warning-bg px-3 py-2 text-xs text-ink">The engine is stopped, so running strategies are not being evaluated. Use “Start engine” in the top bar.</div> : null}
+      {data && !data.engine.running ? <div className="rounded-md border border-warning/40 bg-warning-bg px-3 py-2 text-sm text-ink">The engine is stopped, so running strategies are not being evaluated. Use “Start engine” in the top bar.</div> : null}
       <Card>
         <CardHeader title="Your strategies" />
         {isLoading ? <Spinner /> : null}
         {data && data.strategies.length === 0 ? <Empty title="No strategies yet">Press “New strategy”, choose a type and a preset, and start it. Nothing here can trade real money.</Empty> : null}
         {data?.strategies.map((s) => <Row key={s.id} s={s} onEdit={() => setEditing(s)} />)}
       </Card>
-      <Card>
+      <Card fold="strategies-types">
         <CardHeader title="What each type does" />
-        <CardBody className="grid gap-3 md:grid-cols-3">
+        <CardBody className="grid gap-4 md:grid-cols-3">
           {(data?.types ?? []).map((t) => (
             <div key={t.type}>
-              <div className="text-[13px] font-semibold text-ink">{t.label}</div>
-              <p className="mt-1 text-xs leading-relaxed text-ink-2">{t.description}</p>
+              <div className="text-[0.95rem] font-semibold text-ink">{t.label}</div>
+              <p className="mt-1 text-sm leading-relaxed text-ink-2">{t.description}</p>
             </div>
           ))}
         </CardBody>

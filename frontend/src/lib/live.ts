@@ -116,10 +116,11 @@ export function useNow(ms = 1000): number {
 
 /** Light / dark theme, remembered in localStorage. Dark is the default. */
 export function useTheme(): [string, () => void] {
-  const [theme, setTheme] = useState<string>(() => localStorage.getItem("cs-theme") ?? "dark");
+  // "cs-theme-2": the light theme became the default in v0.2, so an old saved choice does not hide it.
+  const [theme, setTheme] = useState<string>(() => localStorage.getItem("cs-theme-2") ?? "light");
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
-    localStorage.setItem("cs-theme", theme);
+    localStorage.setItem("cs-theme-2", theme);
     window.dispatchEvent(new Event("cs-theme"));
   }, [theme]);
   return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];

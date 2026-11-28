@@ -43,11 +43,11 @@ export function useChartTheme(): ChartTheme {
   );
 }
 
-/** Axis props shared by every Recharts chart: recessive hairlines, small muted labels. */
+/** Axis props shared by every Recharts chart: recessive hairlines, readable muted labels. */
 export function axisProps(theme: ChartTheme) {
   return {
     stroke: theme.grid,
-    tick: { fill: theme.axis, fontSize: 11 },
+    tick: { fill: theme.axis, fontSize: 14 },
     tickLine: false,
     axisLine: { stroke: theme.grid },
   } as const;
@@ -73,7 +73,7 @@ export function ChartTip({ active, payload, label, title, format, hide }: {
   if (!active || !payload?.length) return null;
   const rows = payload.filter((p) => !(hide ?? []).includes(String(p.dataKey)) && p.value !== null && p.value !== undefined && !Array.isArray(p.value));
   return (
-    <div className="rounded-md border border-line-strong bg-surface-3 px-2.5 py-1.5 text-xs shadow-lg">
+    <div className="rounded-md border border-line-strong bg-surface-3 px-2.5 py-1.5 text-sm shadow-lg">
       <div className="mb-1 font-medium text-ink">{title ? title(label, payload) : label}</div>
       {rows.map((p) => (
         <div key={String(p.dataKey)} className="flex items-center justify-between gap-4 text-ink-2">
@@ -119,7 +119,7 @@ export function PriceChart({ candles, markers, height = 320 }: { candles: Candle
     if (!ref.current) return;
     const chart = createChart(ref.current, {
       autoSize: true,
-      layout: { background: { color: "transparent" }, textColor: theme.axis, fontSize: 11, attributionLogo: false },
+      layout: { background: { color: "transparent" }, textColor: theme.axis, fontSize: 14, attributionLogo: false },
       grid: { vertLines: { color: theme.grid }, horzLines: { color: theme.grid } },
       rightPriceScale: { borderColor: theme.grid },
       // axis labels in New York time, like everything else on screen

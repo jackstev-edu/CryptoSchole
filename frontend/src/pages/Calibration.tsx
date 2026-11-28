@@ -18,20 +18,22 @@ function VerdictCard({ verdict }: { verdict: Report["verdict"] }) {
   return (
     <div data-testid="verdict" className={cn("rounded-lg border p-3.5", tone)}>
       <div className="flex items-start gap-2.5">
-        <span aria-hidden className="mt-0.5 text-base font-bold text-ink">{glyph}</span>
+        <span aria-hidden className="mt-0.5 text-lg font-bold text-ink">{glyph}</span>
         <div>
-          <p className="text-[15px] font-semibold leading-snug text-ink">{verdict.headline}</p>
-          <p className="mt-1 text-sm leading-relaxed text-ink-2">{verdict.detail}</p>
+          <p className="text-lg font-semibold leading-snug text-ink">{verdict.headline}</p>
+          <p className="mt-1 text-base leading-relaxed text-ink-2">{verdict.detail}</p>
         </div>
       </div>
     </div>
   );
 }
 
+const signed = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(3)}`);
+
 function ScoreTable({ title, groups, model, hint }: { title: string; groups: [string, ScoreGroup][]; model: ModelKey; hint: string }) {
   const f = (v: number | null) => (v === null ? "—" : v.toFixed(4));
   return (
-    <Card>
+    <Card fold={`cal-${title}`}>
       <CardHeader title={title} hint={hint} />
       {groups.every(([, g]) => g.n === 0) ? (
         <Empty title="Nothing scored yet">Scores appear after the first tracked market settles.</Empty>
@@ -81,7 +83,7 @@ function Reliability({ report, model }: { report: Report; model: ModelKey }) {
   const marketData = market.map((b) => ({ predicted: b.predicted as number, market: b.realized as number, n: b.n }));
   return (
     <Card>
-      <CardHeader title="Reliability diagram" hint="Group forecasts by predicted probability (10 bins) and check how often YES really happened. A calibrated forecaster sits on the diagonal. The bars are 95% Wilson intervals: long bars mean too few observations to conclude anything." />
+      <CardHeader title="When the model says 70%, does it happen 70% of the time?" hint="Forecasts are grouped by the chance they gave (10 groups). For each group the chart shows how often YES really happened. A well-calibrated forecaster sits on the diagonal line. This is called a reliability diagram. Tall bars mean too few cases to be sure." />
       <CardBody>
         {data.length === 0 ? (
           <Empty title="No settled checkpoints yet">The engine logs model and market probabilities at fixed times before each expiry and scores them when Kalshi publishes the result. The first points arrive a few minutes after the next hourly settlement.</Empty>
@@ -105,7 +107,7 @@ function Reliability({ report, model }: { report: Report; model: ModelKey }) {
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
-            <p className="mt-1 text-xs text-ink-2">Points above the diagonal: the event happened more often than forecast (the forecaster was too low). Below: too high.</p>
+            <p className="mt-1 text-sm text-ink-2">Points above the diagonal: the event happened more often than forecast (the forecaster was too low). Below: too high.</p>
           </>
         )}
       </CardBody>
@@ -118,9 +120,9 @@ function TradesSection({ report, title }: { report: Report; title?: string }) {
   const t = report.trades;
   const skips = Object.entries(t.skips);
   return (
-    <div className="grid gap-3 lg:grid-cols-3">
+    <div className="grid gap-4 lg:grid-cols-3">
       <Card className="lg:col-span-2">
-        <CardHeader title={title ?? "Would-be trade P&L, after fees"} hint="Cumulative profit and loss of settled would-be trades. Each step is one trade settling." />
+        <CardHeader title={title ?? "Practice bets: profit and loss after fees"} hint="The running total of profit and loss from practice bets that have finished, after fees. Each step is one bet settling." />
         <CardBody>
           <div className="mb-3 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
             <Metric label="P&L after fees" hint="Total settled profit and loss, net of Kalshi fees.">
@@ -140,7 +142,7 @@ function TradesSection({ report, title }: { report: Report; title?: string }) {
                 <LineChart data={t.curve} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
                   <CartesianGrid stroke={theme.grid} vertical={false} />
                   <XAxis dataKey="ts" type="number" domain={["dataMin", "dataMax"]} tickFormatter={timeTick} {...axisProps(theme)} minTickGap={50} />
-                  <YAxis width={52} tickFormatter={(v: number) => `${v < 0 ? "-" : ""}$${Math.abs(v).toFixed(0)}`} {...axisProps(theme)} />
+                  <YAxis width={70} tickFormatter={(v: number) => `${v < 0 ? "-" : ""}$${Math.abs(v).toFixed(0)}`} {...axisProps(theme)} />
                   <ReferenceLine y={0} stroke={theme.line} />
                   <Tooltip content={<ChartTip hide={["pnl"]} title={(l) => nyDateTime(Number(l))} format={(v) => `${v >= 0 ? "+" : "−"}$${Math.abs(v).toFixed(2)}`} />} />
                   <Line dataKey="equity" name="Cumulative P&L" type="stepAfter" stroke={theme.s1} strokeWidth={2} dot={false} isAnimationActive={false} />
@@ -150,8 +152,8 @@ function TradesSection({ report, title }: { report: Report; title?: string }) {
           )}
         </CardBody>
       </Card>
-      <Card>
-        <CardHeader title="Trades not taken, and why" hint="Each time a strategy looked at a market and declined, the reason is counted (at most once a minute per market and reason)." />
+      <Card fold="cal-skips">
+        <CardHeader title="Trades not taken, and why" hint="Each time the engine looked at a contract and decided not to bet, it recorded why. This counts those reasons (at most once a minute per contract)." />
         {skips.length === 0 ? (
           <Empty title="No skips recorded yet" />
         ) : (
@@ -198,7 +200,7 @@ function Backtest({ model }: { model: ModelKey }) {
   const detail = useQuery({ queryKey: ["backtests", "detail", current], queryFn: () => api.get<BacktestRun>(`/backtest/${current}`), enabled: current !== null, refetchInterval: (q) => (q.state.data?.status === "running" ? 2500 : false) });
   const d = detail.data;
   return (
-    <Card>
+    <Card fold="cal-backtest" defaultOpen>
       <CardHeader
         title="Backtest"
         hint="Replays recent history through the same engine, strategy, risk checks and fill logic as live, in a separate process with a simulated clock."
@@ -230,8 +232,8 @@ function Backtest({ model }: { model: ModelKey }) {
           </>
         }
       />
-      <CardBody className="space-y-3">
-        <div className="rounded-md border border-warning/40 bg-warning-bg px-3 py-2 text-xs leading-relaxed text-ink">
+      <CardBody className="space-y-4">
+        <div className="rounded-md border border-warning/40 bg-warning-bg px-3 py-2 text-sm leading-relaxed text-ink">
           <b>Bar data, optimistic fills.</b> Backtests use 1-minute bars: one synthetic book level at each minute's closing bid/ask with an assumed depth, no moves inside the minute, Kraken alone as the spot proxy. Treat results as an upper bound, and only as a sanity check on parameters before paper running.
         </div>
         <ErrorNote error={start.error} />
@@ -239,7 +241,7 @@ function Backtest({ model }: { model: ModelKey }) {
         {list.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
             {list.slice(0, 8).map((r) => (
-              <button key={r.id} type="button" onClick={() => setSelected(r.id)} className={cn("num cursor-pointer rounded border px-2 py-1 text-xs", r.id === current ? "border-accent bg-accent/10 text-ink" : "border-line text-ink-2 hover:border-line-strong")}>
+              <button key={r.id} type="button" onClick={() => setSelected(r.id)} className={cn("num cursor-pointer rounded border px-2 py-1 text-sm", r.id === current ? "border-accent bg-accent/10 text-ink" : "border-line text-ink-2 hover:border-line-strong")}>
                 #{r.id} · {String(r.params.kind) === "replicator" ? "replicator" : String(r.params.series)} · {r.status === "running" ? "running…" : r.status}
               </button>
             ))}
@@ -248,7 +250,7 @@ function Backtest({ model }: { model: ModelKey }) {
         {d?.status === "running" ? <Spinner label="Replaying history through the engine" /> : null}
         {d?.status === "error" ? <ErrorNote error={d.error ?? "The backtest failed."} /> : null}
         {d?.status === "done" && d.kind === "kalshi_edge" && d.report ? (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <VerdictCard verdict={d.report.verdict} />
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-6">
               <Metric label="Events replayed">{String(d.summary?.events ?? "—")}</Metric>
@@ -264,7 +266,7 @@ function Backtest({ model }: { model: ModelKey }) {
           </div>
         ) : null}
         {d?.status === "done" && d.kind === "replicator" && d.points ? (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 lg:grid-cols-7">
               <Metric label="Premium">{usd(Number(d.summary?.premium ?? 0))}</Metric>
               <Metric label="Payoff">{usd(Number(d.summary?.payoff ?? 0))}</Metric>
@@ -284,7 +286,7 @@ function Backtest({ model }: { model: ModelKey }) {
                 <LineChart data={d.points} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
                   <CartesianGrid stroke={theme.grid} vertical={false} />
                   <XAxis dataKey="ts" type="number" domain={["dataMin", "dataMax"]} tickFormatter={timeTick} {...axisProps(theme)} minTickGap={50} />
-                  <YAxis width={52} domain={["auto", "auto"]} tickFormatter={(v: number) => `$${num(v, 0)}`} {...axisProps(theme)} />
+                  <YAxis width={70} domain={["auto", "auto"]} tickFormatter={(v: number) => `$${num(v, 0)}`} {...axisProps(theme)} />
                   <Tooltip content={<ChartTip title={(l) => nyDateTime(Number(l))} format={(v) => usd(v)} />} />
                   <Line dataKey="option_value" name="Option value" stroke={theme.s1} strokeWidth={2} dot={false} isAnimationActive={false} />
                   <Line dataKey="replica_value" name="Replica value" stroke={theme.s2} strokeWidth={2} dot={false} isAnimationActive={false} />
@@ -305,8 +307,15 @@ export default function Calibration() {
   const report = useQuery({ queryKey: ["calibration", model, series, minutes], queryFn: () => api.get<Report>(`/calibration${qs({ model, series, minutes })}`), refetchInterval: 30000 });
   const r = report.data;
   return (
-    <div className="space-y-3">
-      <PageTitle title="Calibration & Results" sub="Is the model actually any good? Every tracked market is scored after it settles: the model's probability against the market's own price, on the same observations. Covers the last 30 days.">
+    <div className="space-y-4">
+      <PageTitle title="Calibration & Results" sub="Is the model any good? After each contract finishes we check who was closer to what really happened: our model, or the market's own price. Covers the last 30 days."
+        explain={
+          <>
+            <p>At set times before each contract ends (50, 30, 15, 5 and 1 minutes) the engine writes down two guesses: the model's chance and the market's price. These are <b>checkpoints</b>.</p>
+            <p>When the result is known, each guess gets a <b>Brier score</b>: the squared gap between the guess and what happened. 0 is perfect, 0.25 is a coin flip, and <b>lower is better</b>.</p>
+            <p>Guesses about the same moment rise and fall together, so 100 checkpoints are not 100 separate tests. The verdict counts <b>settlement times</b> instead, and only says better or worse when the difference is too large to be luck (its 95% interval excludes zero).</p>
+          </>
+        }>
         <Select aria-label="Series" value={series} onChange={(e) => setSeries(e.target.value)}>
           <option value="">All series</option>
           {(r?.series ?? []).map((s) => (
@@ -329,20 +338,28 @@ export default function Calibration() {
       ) : (
         <>
           <VerdictCard verdict={r.verdict} />
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             <Reliability report={r} model={model} />
-            <div className="space-y-3">
+            <div className="space-y-4">
               <Card>
-                <CardHeader title="Headline scores" hint="Model and market are compared on exactly the same checkpoints (those where the market had both a bid and an ask)." />
-                <CardBody className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
-                  <Metric label={`Brier · ${MODEL_NAME[model]}`} hint="Mean squared error of the model's probability. Lower is better; 0.25 is a coin flip.">{r.calibration.overall[model].brier?.toFixed(4) ?? "—"}</Metric>
+                <CardHeader title="The scores" hint="Model and market are scored on exactly the same checkpoints. Lower Brier is better. The interval shows how sure we can be about the difference: if it includes zero, the gap could be luck." />
+                <CardBody className="grid grid-cols-2 gap-x-6 gap-y-4">
+                  <Metric label={`Brier · ${MODEL_NAME[model]}`} hint="Average squared gap between the model's chance and what happened. Lower is better; 0 is perfect and 0.25 is a coin flip.">{r.calibration.overall[model].brier?.toFixed(4) ?? "—"}</Metric>
                   <Metric label="Brier · market" hint="The same score for the market mid: the baseline.">{r.calibration.overall.market.brier?.toFixed(4) ?? "—"}</Metric>
-                  <Metric label="Scored checkpoints" hint="Observations in the comparison." sub={`${r.pending_checkpoints ?? 0} awaiting results`}>{r.calibration.overall.n}</Metric>
-                  <Metric label="YES rate" hint="How often YES actually paid among the scored observations.">{pct(r.calibration.overall.yes_rate, 0)}</Metric>
+                  <Metric label="Settlement times" hint="Separate moments at which contracts finished. Checkpoints that settle together move together, so this is the honest count of independent tests. A verdict needs at least 20." sub={`${r.calibration.overall.n} checkpoints · ${r.pending_checkpoints ?? 0} waiting`}>
+                    {r.calibration.significance.settlements}
+                  </Metric>
+                  <Metric
+                    label="Model − market"
+                    hint="Difference in Brier score; negative means the model was better. The range is a 95% interval from resampling whole settlement times (a bootstrap). If it includes zero, the gap could be luck."
+                    sub={r.calibration.significance.ci_low === null ? "interval needs 2+ settlement times" : `95%: ${signed(r.calibration.significance.ci_low)} to ${signed(r.calibration.significance.ci_high)}`}
+                  >
+                    {r.calibration.significance.diff === null ? "—" : signed(r.calibration.significance.diff)}
+                  </Metric>
                 </CardBody>
               </Card>
-              <Card>
-                <CardHeader title="Spot proxy vs the official index" hint="Kalshi settles on the CF Benchmarks index; the engine uses the median of four exchanges. Basis = our 60-second average minus the official settlement value." />
+              <Card fold="cal-basis">
+                <CardHeader title="Our price vs the official price" hint="Kalshi settles on an official index (CF Benchmarks). The engine cannot see that index live, so it uses the middle price of four exchanges instead. This measures how far apart the two were at each settlement (the basis)." />
                 <CardBody className="grid grid-cols-3 gap-3">
                   <Metric label="Mean basis" hint="Average signed difference. A persistent bias here biases every model probability.">{r.basis.mean === null ? "—" : <Delta value={r.basis.mean} />}</Metric>
                   <Metric label="Mean |basis|" hint="Typical size of the proxy error, in dollars of the coin.">{r.basis.mean_abs === null ? "—" : usd(r.basis.mean_abs)}</Metric>
@@ -351,7 +368,7 @@ export default function Calibration() {
               </Card>
             </div>
           </div>
-          <div className="grid gap-3 xl:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-2">
             <ScoreTable title="By time to expiry" hint="Scores at each checkpoint before expiry. Forecasts get easier (lower Brier) as expiry approaches; what matters is model versus market in the same row." model={model} groups={Object.entries(r.calibration.by_minutes).map(([m, g]) => [`T−${m} min`, g])} />
             <ScoreTable title="By series" hint="Scores per Kalshi series." model={model} groups={Object.entries(r.calibration.by_series)} />
           </div>

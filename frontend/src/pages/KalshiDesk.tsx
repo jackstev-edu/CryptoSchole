@@ -21,7 +21,7 @@ function SignalChip({ row }: { row: LadderRow }) {
     const yes = row.signal === "buy_yes";
     return (
       <Tip text={reason}>
-        <span className={cn("inline-flex cursor-help items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-bold", yes ? "bg-good/20 text-ink" : "bg-s2/25 text-ink")}>
+        <span className={cn("inline-flex cursor-help items-center gap-1 rounded px-1.5 py-0.5 text-xs font-bold", yes ? "bg-good/20 text-ink" : "bg-s2/25 text-ink")}>
           <span aria-hidden>{yes ? "▲" : "▼"}</span>BUY {yes ? "YES" : "NO"}
         </span>
       </Tip>
@@ -29,7 +29,7 @@ function SignalChip({ row }: { row: LadderRow }) {
   }
   return (
     <Tip text={reason}>
-      <span className="inline-flex cursor-help items-center rounded px-1.5 py-0.5 text-[11px] text-ink-3">— pass</span>
+      <span className="inline-flex cursor-help items-center rounded px-1.5 py-0.5 text-xs text-ink-3">— pass</span>
     </Tip>
   );
 }
@@ -76,7 +76,7 @@ function ProbabilityCurve({ ladder, model }: { ladder: Ladder; model: ModelKey }
           <ComposedChart margin={{ top: 20, right: 16, bottom: 4, left: 0 }}>
             <CartesianGrid stroke={theme.grid} vertical={false} />
             <XAxis dataKey="strike" type="number" domain={[lo, hi]} allowDuplicatedCategory={false} tickFormatter={(v: number) => `$${num(v, 0)}`} {...axisProps(theme)} minTickGap={40} />
-            <YAxis domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} tickFormatter={(v: number) => pct(v, 0)} width={44} {...axisProps(theme)} />
+            <YAxis domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} tickFormatter={(v: number) => pct(v, 0)} width={60} {...axisProps(theme)} />
             {move > 0 ? <ReferenceArea x1={Math.max(lo, spot - move)} x2={Math.min(hi, spot + move)} fill={theme.neutral} fillOpacity={0.08} stroke="none" ifOverflow="hidden" /> : null}
             {spot >= lo && spot <= hi ? <ReferenceLine x={spot} stroke={theme.neutral} strokeDasharray="4 4" label={{ value: `spot $${num(spot, 0)}`, position: "top", fill: theme.text, fontSize: 11 }} /> : null}
             <Tooltip
@@ -91,7 +91,7 @@ function ProbabilityCurve({ ladder, model }: { ladder: Ladder; model: ModelKey }
           </ComposedChart>
         </ResponsiveContainer>
       </div>
-      <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
+      <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
         Each dot is a strike. The line is the model's probability that the settlement average finishes above that strike. Where a dot sits <b>below</b> the line the market is cheaper than the model (a candidate to buy YES); <b>above</b>, it is richer (buy NO). A gap only becomes a trade if it survives fees and the safety margin.
       </p>
     </div>
@@ -132,7 +132,7 @@ function LadderTable({ ladder }: { ladder: Ladder }) {
             <Td className="text-right font-medium">{r.p_model == null ? "—" : cents(r.p_model)}</Td>
             <Td className="text-right">
               <DeltaCents value={r.best_edge} />
-              {r.best_side ? <span className="ml-1 text-[10px] text-ink-3">{r.best_side.toUpperCase()}</span> : null}
+              {r.best_side ? <span className="ml-1 text-xs text-ink-3">{r.best_side.toUpperCase()}</span> : null}
             </Td>
             <Td>
               <SignalChip row={r} />
@@ -181,7 +181,7 @@ function Blotter({ event }: { event?: string }) {
             <Td className="text-right">{cents(t.price)}</Td>
             <Td className="text-right text-ink-2">{usd(t.fee)}</Td>
             <Td className="text-ink-2">{t.liquidity}</Td>
-            <Td className="min-w-72 max-w-md whitespace-normal text-xs leading-snug text-ink-2">{t.why}</Td>
+            <Td className="min-w-72 max-w-md whitespace-normal text-sm leading-snug text-ink-2">{t.why}</Td>
           </tr>
         ))}
       </tbody>
@@ -248,8 +248,16 @@ export default function KalshiDesk() {
   const activeModel = (model ?? (data?.model as ModelKey | undefined) ?? "lognormal") as ModelKey;
 
   return (
-    <div className="space-y-3">
-      <PageTitle title="Kalshi Desk" sub="Each contract pays $1 if its condition holds at expiry. The engine prices it with Black–Scholes N(d₂), adjusted for the 60-second settlement average, and compares that with the live order book.">
+    <div className="space-y-4">
+      <PageTitle title="Kalshi Desk" sub="Kalshi sells yes-or-no contracts, such as: will Bitcoin be above $68,750 at 5 pm? A contract pays $1 for yes and $0 for no, so its price is the market's guess at the chance. This page compares that guess with our model's."
+        explain={
+          <>
+            <p><b>Strike</b>: the price level in the question (the $68,750 above).</p>
+            <p><b>Market price</b>: what people are paying. 40¢ means the market thinks there is about a 40% chance.</p>
+            <p><b>Model</b>: our own estimate of the chance, from the Black–Scholes formula (the N(d₂) term), adjusted because Kalshi settles on the average price over the final 60 seconds.</p>
+            <p><b>Edge</b>: model chance minus the price, after fees. The engine only places a practice bet when the edge is big enough, and it never sends anything to Kalshi.</p>
+          </>
+        }>
         <Select aria-label="Event" value={selected ?? ""} onChange={(e) => set("event", e.target.value)} className="w-72">
           {list.length === 0 ? <option value="">Looking for events…</option> : null}
           {list.map((e) => (
@@ -274,39 +282,39 @@ export default function KalshiDesk() {
         <>
           <Card>
             <CardBody className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
-              <Metric label="Expires in" hint="Time until the contract's settlement window ends." sub={nyDateTime(data.event.close_ts)}>
+              <Metric label="Time left" hint="Time until the contract ends (its expiry) and the result is decided." sub={nyDateTime(data.event.close_ts)}>
                 <Countdown to={data.event.close_ts} />
               </Metric>
-              <Metric label={`${data.event.asset} spot (S)`} hint="Median of four exchanges: our stand-in for the CF Benchmarks index Kalshi settles on.">
+              <Metric label={`${data.event.asset} price now`} hint="Median of four exchanges: our stand-in for the CF Benchmarks index Kalshi settles on.">
                 {data.spot ? `$${num(data.spot, 2)}` : "—"}
               </Metric>
-              <Metric label="Vol used (σ)" hint="Annualized volatility fed to the model: Deribit's implied-vol index blended with our realized estimates, weighted toward realized as expiry nears." sub={data.sigma ? (data.sigma.source === "blend" ? `DVOL ${pct(data.sigma.implied, 0)} × ${pct(data.sigma.implied_weight, 0)} + realized ${pct(data.sigma.realized, 0)}` : data.sigma.source) : undefined}>
+              <Metric label="Volatility (σ)" hint="How jumpy the price is, as a yearly percentage. This is the number fed to the model: Deribit's implied-vol index blended with our realized estimates, weighted toward realized as expiry nears." sub={data.sigma ? (data.sigma.source === "blend" ? `DVOL ${pct(data.sigma.implied, 0)} × ${pct(data.sigma.implied_weight, 0)} + realized ${pct(data.sigma.realized, 0)}` : data.sigma.source) : undefined}>
                 {data.sigma ? pct(data.sigma.sigma, 1) : "—"}
               </Metric>
-              <Metric label="±1σ move" hint="One standard deviation of the coin's move between now and expiry: S·σ·√τ.">
+              <Metric label="Typical move by expiry" hint="A typical size for the coin's move between now and expiry (one standard deviation: S·σ·√τ). About two times in three it moves less than this.">
                 {data.sigma_move ? `±$${num(data.sigma_move, 0)}` : "—"}
               </Metric>
-              <Metric label="Min edge" hint="The edge strategy only trades when model minus price, fee and slippage is at least this." sub={data.params.strategy_id ? <span>strategy <StatusBadge status={data.params.status ?? "stopped"} /></span> : "no edge strategy"}>
+              <Metric label="Smallest edge to trade" hint="The engine only places a practice bet when the model's chance beats the price by at least this much, after the fee and a safety margin." sub={data.params.strategy_id ? <span>strategy <StatusBadge status={data.params.status ?? "stopped"} /></span> : "no edge strategy"}>
                 {cents(data.params.min_edge)}
               </Metric>
-              <Metric label="Fees" hint="Taker fee per order: 0.07 × multiplier × contracts × price × (1 − price), rounded up to the cent." sub={`multiplier ${data.event.fee_multiplier ?? 1}`}>
+              <Metric label="Fee type" hint="Kalshi's fee per order: 0.07 × multiplier × contracts × price × (1 − price), rounded up to the cent." sub={`multiplier ${data.event.fee_multiplier ?? 1}`}>
                 {data.event.fee_type ?? "quadratic"}
               </Metric>
             </CardBody>
           </Card>
 
           <Card>
-            <CardHeader title="Model probability vs market, across strikes" hint="The model curve is P(settlement ≥ strike). Dots are what the market charges for the same bet." />
+            <CardHeader title="Model vs market: the chance of finishing above each price" hint="The blue line is our model's chance that the coin finishes at or above each price. The orange marks are what the market charges for the same bet. Where they are far apart, the model and the market disagree." />
             <CardBody>
               <ProbabilityCurve ladder={data} model={activeModel} />
             </CardBody>
           </Card>
 
-          <Card>
+          <Card fold="kalshi-ladder">
             <CardHeader
               title={`Strike ladder · ${data.event.label}`}
-              hint="One row per contract, highest strike first. Model fair is a probability, shown as a price in cents."
-              action={<span className="num text-[11px] text-ink-3">updated <TimeAgo ts={data.ts} /></span>}
+              hint="One row per contract in this event: the market's buy and sell prices, the model's chance, the edge after fees, and how sensitive the contract is to price moves (the Greeks). This is the full detail behind the chart above."
+              action={<span className="num text-xs text-ink-3">updated <TimeAgo ts={data.ts} /></span>}
             />
             <LadderTable ladder={data} />
           </Card>
@@ -315,13 +323,13 @@ export default function KalshiDesk() {
         <Spinner label="Loading the ladder" />
       ) : null}
 
-      <div className="grid gap-3 xl:grid-cols-2">
-        <Card>
-          <CardHeader title="Would-be trade blotter" hint="Simulated fills against the real production order book. Nothing was sent to Kalshi." />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Card fold="kalshi-trades" defaultOpen>
+          <CardHeader title="Practice trades" hint="Bets the engine would have made, filled against Kalshi's real order book. Nothing was sent to Kalshi. The Why column gives the reason in a sentence." />
           <Blotter />
         </Card>
-        <Card>
-          <CardHeader title="Settled results" hint="What actually happened, per event." action={<Link className="text-xs text-accent hover:underline" to="/calibration">Is the model any good? →</Link>} />
+        <Card fold="kalshi-settled">
+          <CardHeader title="How finished events turned out" hint="For each event that has ended: the official final price and how the practice bets on it paid." action={<Link className="text-sm text-accent hover:underline" to="/calibration">Is the model any good? →</Link>} />
           <Settlements />
         </Card>
       </div>

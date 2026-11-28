@@ -74,11 +74,11 @@ function Snapshot({ d }: { d: DecisionRow }) {
   return (
     <div className="grid gap-4 bg-surface-2 p-3 lg:grid-cols-3">
       <div className="lg:col-span-2">
-        <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3">Inputs at the moment of the decision</h3>
+        <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-ink-3">Inputs at the moment of the decision</h3>
         {keys.length === 0 ? (
-          <div className="text-xs text-ink-3">No input snapshot for this entry.</div>
+          <div className="text-sm text-ink-3">No input snapshot for this entry.</div>
         ) : (
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
             {keys.map((k) => (
               <div key={k} className="flex items-baseline justify-between gap-3 border-b border-line/50 py-0.5" title={FIELD[k]?.[1] ?? ""}>
                 <dt className="truncate text-ink-2">{FIELD[k]?.[0] ?? k.replace(/_/g, " ")}</dt>
@@ -89,9 +89,9 @@ function Snapshot({ d }: { d: DecisionRow }) {
         )}
       </div>
       <div>
-        <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-3">Risk manager</h3>
+        <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-ink-3">Risk manager</h3>
         {d.risk ? (
-          <div className="space-y-1.5 text-xs">
+          <div className="space-y-1.5 text-sm">
             <Badge tone={d.risk.approved ? "good" : "warn"}>{d.risk.approved ? "✓ approved" : "⊘ blocked"}</Badge>
             {d.risk.reasons.map((r) => (
               <div key={r} className="text-warning">{r}</div>
@@ -106,9 +106,9 @@ function Snapshot({ d }: { d: DecisionRow }) {
             </dl>
           </div>
         ) : (
-          <div className="text-xs text-ink-3">Not an order (no risk check applied).</div>
+          <div className="text-sm text-ink-3">Not an order (no risk check applied).</div>
         )}
-        <div className="num mt-3 text-[11px] text-ink-3">
+        <div className="num mt-3 text-xs text-ink-3">
           Decision #{d.id} · {d.mode || "system"} · {d.strategy_id || "engine"}
         </div>
       </div>
@@ -137,8 +137,14 @@ export default function DecisionLog() {
   const rows = query.data?.pages.flatMap((p) => p.decisions) ?? [];
   const filtered = !!(q || venue || status);
   return (
-    <div className="space-y-3">
-      <PageTitle title="Decision Log" sub="The audit trail: every order the engine tried, every refusal by the risk manager, every settlement. Open a row to see exactly which numbers it acted on.">
+    <div className="space-y-4">
+      <PageTitle title="Decision Log" sub="A diary of everything the engine did and why: each trade it tried, each one the safety rules refused, and each result. Click a row to see the exact numbers it used."
+        explain={
+          <>
+            <p><b>filled</b>: the practice trade happened. <b>rejected</b>: a safety rule said no (the reason is given). <b>settled</b>: the contract finished and paid out or expired.</p>
+            <p>Opening a row shows the inputs at that moment: the price, the volatility, the model's chance, the fee and the edge. With those you can redo the calculation by hand.</p>
+          </>
+        }>
         <div className="relative">
           <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" aria-hidden />
           <Input aria-label="Search decisions" placeholder="Search reason, market, strategy…" value={text} onChange={(e) => setText(e.target.value)} className="w-64 pl-8" />
@@ -188,7 +194,7 @@ export default function DecisionLog() {
                     <Td>
                       <StatusBadge status={d.status} />
                     </Td>
-                    <Td className="min-w-72 max-w-2xl whitespace-normal text-[13px] leading-snug">{d.why}</Td>
+                    <Td className="min-w-72 max-w-2xl whitespace-normal text-[0.95rem] leading-snug">{d.why}</Td>
                     <Td className="max-w-52 truncate text-ink-2">{d.symbol || "—"}</Td>
                     <Td className="text-ink-2">{d.strategy_id || "—"}</Td>
                   </tr>

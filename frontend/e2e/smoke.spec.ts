@@ -26,10 +26,19 @@ test("API: health reports paper-only and no live-trading control exists", async 
 
 test("Overview", async ({ page }) => {
   const errors = await open(page, "/", "Overview");
-  await expect(page.getByText("Equity: profit and loss since start")).toBeVisible();
+  await expect(page.getByText("How the practice money is doing")).toBeVisible();
   await expect(page.getByText("Strategies", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("System health")).toBeVisible();
-  await expect(page.getByText("Latest decisions")).toBeVisible();
+  await expect(page.getByText("Are the data feeds working?")).toBeVisible();
+  await expect(page.getByText("What the engine just did, and why")).toBeVisible();
+  // every page explains itself in plain English behind a button, and extra detail is folded away
+  await page.getByRole("button", { name: "How to read this page" }).click();
+  await expect(page.getByText("practice trades with pretend money")).toBeVisible();
+  const feeds = page.locator('[data-fold="overview-health"]');
+  await expect(feeds).toHaveAttribute("data-open", "false");
+  await feeds.getByRole("button", { name: "Show" }).click();
+  await expect(feeds).toHaveAttribute("data-open", "true");
+  await feeds.getByRole("button", { name: "What is this?" }).click();
+  await expect(feeds.getByRole("note")).toContainText("refuses to trade on old data");
   expect(errors).toEqual([]);
 });
 
@@ -37,8 +46,8 @@ test("Kalshi Desk", async ({ page }) => {
   const errors = await open(page, "/kalshi", "Kalshi Desk");
   await expect(page.getByRole("combobox", { name: "Event", exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Lognormal" })).toBeVisible();
-  await expect(page.getByText("Would-be trade blotter")).toBeVisible();
-  await expect(page.getByText("Settled results")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Practice trades" })).toBeVisible();
+  await expect(page.getByText("How finished events turned out")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -53,8 +62,9 @@ test("Kraken Desk", async ({ page }) => {
 
 test("Black–Scholes Lab", async ({ page }) => {
   const errors = await open(page, "/lab", "Black–Scholes Lab");
-  await expect(page.getByText("Binary vs vanilla")).toBeVisible();
-  await expect(page.getByText("The PDE, term by term")).toBeVisible();
+  await expect(page.getByText("Binary vs vanilla: all-or-nothing bets")).toBeVisible();
+  await expect(page.getByText("The Black–Scholes equation, term by term")).toBeVisible();
+  await page.locator('[data-fold="lab-pde"]').getByRole("button", { name: "Show" }).click(); // the equation is folded away until asked for
   // the four PDE terms must sum to ~0 whatever the sliders say
   await expect(page.getByTestId("pde-residual")).toHaveText("$0.00/yr");
   await page.getByRole("slider", { name: "Volatility σ" }).press("ArrowRight");
@@ -65,7 +75,8 @@ test("Black–Scholes Lab", async ({ page }) => {
 test("Calibration & Results", async ({ page }) => {
   const errors = await open(page, "/calibration", "Calibration & Results");
   await expect(page.getByTestId("verdict").first()).toBeVisible();
-  await expect(page.getByText("Reliability diagram")).toBeVisible();
+  await expect(page.getByText("When the model says 70%, does it happen 70% of the time?")).toBeVisible();
+  await expect(page.getByText("Settlement times", { exact: true })).toBeVisible();
   await expect(page.getByText("Trades not taken, and why").first()).toBeVisible(); // a finished backtest shows a second one
   await expect(page.getByTestId("run-backtest")).toBeVisible();
   expect(errors).toEqual([]);
@@ -101,7 +112,8 @@ test("Decision Log", async ({ page }) => {
 test("Settings never shows a secret, only whether one is configured", async ({ page }) => {
   const errors = await open(page, "/settings", "Settings");
   await expect(page.getByText("Kraken keys are refused.")).toBeVisible();
-  await expect(page.getByText("Risk limits")).toBeVisible();
+  await expect(page.getByText("Risk limits (the safety rules)")).toBeVisible();
+  await expect(page.getByText("Kalshi: max per event")).toBeVisible();
   await expect(page.getByText(/configured ✓|not set/).first()).toBeVisible();
   const body = (await page.locator("body").innerText()).toLowerCase();
   expect(body).not.toContain("sk-ant-");

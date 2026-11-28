@@ -3,12 +3,12 @@ import { ExternalLink, Pause, Play } from "lucide-react";
 import { Link } from "react-router";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartTip, axisProps, timeTick, useChartTheme } from "@/components/charts";
-import { Badge, Button, Card, CardBody, CardHeader, Countdown, Delta, DeltaCents, Dot, Empty, Legend, Metric, PageTitle, Spinner, StatusBadge, TableWrap, Td, Th, TimeAgo, Tip } from "@/components/ui";
+import { Badge, Button, Card, CardBody, CardHeader, Countdown, Delta, DeltaCents, DeltaPill, Dot, Empty, Legend, Metric, More, PageTitle, Spinner, StatusBadge, TableWrap, Td, Th, TimeAgo, Tip } from "@/components/ui";
 import { type State, type StrategyView, api } from "@/lib/api";
 import { cents, num, nyDateTime, nyTime, pct, usd } from "@/lib/format";
 import { queryClient, useAppState } from "@/lib/live";
 
-const VENUE_LABEL: Record<string, string> = { total: "Combined", kalshi: "Kalshi (shadow)", kraken_spot: "Kraken spot paper", kraken_futures: "Kraken futures paper" };
+const VENUE_LABEL: Record<string, string> = { total: "All accounts", kalshi: "Kalshi", kraken_spot: "Kraken spot", kraken_futures: "Kraken futures" };
 
 function EquityCard({ state }: { state: State }) {
   const theme = useChartTheme();
@@ -29,8 +29,8 @@ function EquityCard({ state }: { state: State }) {
   return (
     <Card className="lg:col-span-2">
       <CardHeader
-        title="Equity: profit and loss since start"
-        hint="Each line is that paper account's value minus its starting balance, so accounts of different size share one scale. Combined is their sum."
+        title="How the practice money is doing"
+        hint="Each line is one practice account: how much it has gained or lost since it started. Above zero is profit, below zero is loss. The dashed All accounts line adds the three together."
         action={<Legend items={venues.map((v) => ({ label: VENUE_LABEL[v], color: colors[v], shape: v === "total" ? "dash" : "line" }))} />}
       />
       <CardBody>
@@ -52,7 +52,7 @@ function EquityCard({ state }: { state: State }) {
               <LineChart data={chart} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
                 <CartesianGrid stroke={theme.grid} vertical={false} />
                 <XAxis dataKey="ts" type="number" domain={["dataMin", "dataMax"]} tickFormatter={timeTick} {...axisProps(theme)} minTickGap={50} />
-                <YAxis width={56} tickFormatter={(v: number) => `${v < 0 ? "-" : ""}$${Math.abs(v).toFixed(0)}`} {...axisProps(theme)} />
+                <YAxis width={76} tickFormatter={(v: number) => `${v < 0 ? "-" : ""}$${Math.abs(v).toFixed(0)}`} {...axisProps(theme)} />
                 <Tooltip content={<ChartTip title={(l) => nyDateTime(Number(l))} format={(v) => `${v >= 0 ? "+" : "−"}$${Math.abs(v).toFixed(2)}`} />} />
                 {venues.map((v) => (
                   <Line key={v} dataKey={v} name={VENUE_LABEL[v]} stroke={colors[v]} strokeWidth={2} strokeDasharray={v === "total" ? "5 4" : undefined} dot={false} isAnimationActive={false} connectNulls />
@@ -71,14 +71,14 @@ function TodayCard({ state }: { state: State }) {
   const used = limit > 0 ? Math.min(1, Math.max(0, -state.day_pnl / limit)) : 0;
   return (
     <Card>
-      <CardHeader title="Today" hint="Since 00:00 UTC, across all three paper accounts, realized plus unrealized." />
-      <CardBody className="space-y-3">
-        <Metric label="P&L today" hint="Realized plus unrealized profit and loss since the UTC day began.">
-          <Delta value={state.day_pnl} className="text-2xl" />
+      <CardHeader title="Today" hint="Profit or loss since the day began (midnight UTC, which is the evening in New York). It counts finished trades and trades still open." />
+      <CardBody className="space-y-4">
+        <Metric label="Profit or loss today" hint="P&L: finished trades plus the current value of open ones, since the UTC day began.">
+          <DeltaPill value={state.day_pnl} className="mt-1 text-3xl" />
         </Metric>
         <div>
-          <div className="mb-1 flex justify-between text-[11px] text-ink-3">
-            <span>Daily loss limit used</span>
+          <div className="mb-1 flex justify-between text-xs text-ink-3">
+            <span>Daily safety limit used</span>
             <span className="num">
               {pct(used, 0)} of {usd(limit, 0)}
             </span>
@@ -87,12 +87,14 @@ function TodayCard({ state }: { state: State }) {
             <div className={used > 0.75 ? "h-full bg-critical" : "h-full bg-accent"} style={{ width: `${used * 100}%` }} />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Metric label="Kalshi cash" hint="Paper bankroll not tied up in open positions.">{usd(state.kalshi.cash)}</Metric>
-          <Metric label="Kalshi exposure" hint="Cost basis of open Kalshi positions: the most that can still be lost on them.">{usd(state.kalshi.exposure)}</Metric>
-          <Metric label="Fees paid" hint="All Kalshi trading fees so far (0.07 × price × (1 − price) per contract, rounded up to the cent per order).">{usd(state.kalshi.fees)}</Metric>
-          <Metric label="Orders, last minute" hint="The risk manager blocks new orders above the per-minute limit.">{state.risk.orders_last_minute}</Metric>
-        </div>
+        <More label="the numbers behind this" id="overview-today">
+          <div className="grid grid-cols-2 gap-3">
+            <Metric label="Kalshi cash" hint="Practice money not tied up in open bets.">{usd(state.kalshi.cash)}</Metric>
+            <Metric label="Money at stake" hint="What was paid for the open Kalshi bets: the most that can still be lost on them.">{usd(state.kalshi.exposure)}</Metric>
+            <Metric label="Fees paid" hint="All Kalshi trading fees so far (0.07 × price × (1 − price) per contract, rounded up to the cent per order).">{usd(state.kalshi.fees)}</Metric>
+            <Metric label="Orders, last minute" hint="A safety rule blocks new orders above a per-minute limit.">{state.risk.orders_last_minute}</Metric>
+          </div>
+        </More>
         {state.risk.cooldown_remaining_s > 0 ? (
           <Badge tone="warn">Cooling down {state.risk.cooldown_remaining_s}s: {state.risk.cooldown_reason}</Badge>
         ) : null}
@@ -109,14 +111,14 @@ export function StrategyCard({ s }: { s: StrategyView }) {
     <div className="rounded-md border border-line bg-surface-2 p-2.5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <Link to="/strategies" className="block truncate text-[13px] font-semibold text-ink hover:underline">
+          <Link to="/strategies" className="block truncate text-[0.95rem] font-semibold text-ink hover:underline">
             {s.name}
           </Link>
-          <div className="truncate text-[11px] text-ink-3">{s.label}</div>
+          <div className="truncate text-xs text-ink-3">{s.label}</div>
         </div>
         <StatusBadge status={s.status} />
       </div>
-      <div className="mt-2 min-h-8 text-xs leading-snug text-ink-2">
+      <div className="mt-2 min-h-8 text-sm leading-snug text-ink-2">
         {s.note ? <span className="text-warning">{s.note}</span> : null}
         {!s.note && s.type === "kalshi_edge" && scan?.markets !== undefined ? (
           <span>
@@ -149,7 +151,7 @@ export function StrategyCard({ s }: { s: StrategyView }) {
           </Button>
         )}
       </div>
-      {action.error ? <div className="mt-1 text-[11px] text-critical">{action.error.message}</div> : null}
+      {action.error ? <div className="mt-1 text-xs text-critical">{action.error.message}</div> : null}
     </div>
   );
 }
@@ -160,7 +162,7 @@ export function SentimentMark({ sentiment }: { sentiment: string | null }) {
   const m = map[sentiment] ?? map.neutral;
   return (
     <Tip text={`Tagged ${sentiment} by the optional LLM sentiment tagger.`}>
-      <span className={`text-[10px] ${m.cls}`} aria-label={sentiment}>
+      <span className={`text-xs ${m.cls}`} aria-label={sentiment}>
         {m.glyph}
       </span>
     </Tip>
@@ -172,28 +174,36 @@ export default function Overview() {
   if (isLoading || !state) return <Spinner label="Connecting to the engine" />;
   const engine = state.health.engine;
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <PageTitle
         title="Overview"
         sub={
           <>
-            Simulated trading on Kalshi ({engine.kalshi_mode} mode) and Kraken ({engine.kraken_engine === "simulator" ? "built-in simulator" : "kraken-cli paper engine"}). The engine is{" "}
-            <b>{engine.kill_switch.engaged ? "blocked by the kill switch" : engine.running ? "running" : "stopped"}</b>.
+            Your practice-trading scoreboard. The prices are real; the money is pretend. Trading is{" "}
+            <b>{engine.kill_switch.engaged ? "blocked by the emergency stop" : engine.running ? "on" : "off"}</b>.
+          </>
+        }
+        explain={
+          <>
+            <p>CryptoSchole watches real Bitcoin and Ethereum prices and makes <b>practice trades with pretend money</b>, so you can see how a pricing model behaves without risking anything.</p>
+            <p><span className="font-semibold text-up">▲ Green</span> means up or profit. <span className="font-semibold text-down">▼ Red</span> means down or loss.</p>
+            <p>Every card has a <b>What is this?</b> button with a short explanation. Cards with a <b>Show</b> button hold extra detail you can open when you want it.</p>
+            <p className="text-ink-2">Under the hood: Kalshi runs in {engine.kalshi_mode} mode and Kraken on the {engine.kraken_engine === "simulator" ? "built-in simulator" : "kraken-cli paper engine"}.</p>
           </>
         }
       />
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
         <EquityCard state={state} />
         <TodayCard state={state} />
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Open Kalshi positions" hint="Would-be positions from simulated fills against the real order book. Marked at the current bid (what they could be sold for)." action={<Link className="text-xs text-accent hover:underline" to="/kalshi">Kalshi Desk →</Link>} />
+          <CardHeader title="Open bets on Kalshi" hint="Each row is a practice bet that has not finished yet. Entry is the price paid, Mark is what it could be sold for right now, and Unrealized is the profit or loss if it were sold now. Nothing was really bought." action={<Link className="text-sm text-accent hover:underline" to="/kalshi">Kalshi Desk →</Link>} />
           {state.positions.length === 0 ? (
             <Empty title="No open positions">
-              {engine.running ? "The edge strategy is scanning. It only trades when the model beats the ask by more than fees plus its safety margin, so quiet stretches are normal." : "Start the engine (top bar) and a strategy to begin paper trading."}
+              {engine.running ? "The engine is looking. It only places a practice bet when its model disagrees with the market price by more than the fees plus a safety margin, so quiet stretches are normal." : "Press Start trading (top bar) and start a strategy to begin."}
             </Empty>
           ) : (
             <TableWrap maxHeight={260}>
@@ -240,16 +250,16 @@ export default function Overview() {
         </Card>
 
         <Card>
-          <CardHeader title="Strategies" action={<Link className="text-xs text-accent hover:underline" to="/strategies">Manage →</Link>} />
+          <CardHeader title="Strategies" hint="A strategy is a set of rules that decides when to trade. Pause one and it stops placing new trades but keeps what it already holds." action={<Link className="text-sm text-accent hover:underline" to="/strategies">Manage →</Link>} />
           <CardBody className="space-y-2">
             {state.strategies.length === 0 ? <Empty title="No strategies yet">Create one on the Strategies page.</Empty> : state.strategies.map((s) => <StrategyCard key={s.id} s={s} />)}
           </CardBody>
         </Card>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Latest decisions" hint="Every order the engine tried, with the reason. The full audit trail, with inputs, is in the Decision Log." action={<Link className="text-xs text-accent hover:underline" to="/log">Decision Log →</Link>} />
+          <CardHeader title="What the engine just did, and why" hint="Every trade the engine tried, newest first, each with its reason in a sentence. The Decision Log page has the full history and the exact numbers behind each one." action={<Link className="text-sm text-accent hover:underline" to="/log">Decision Log →</Link>} />
           {state.decisions.length === 0 ? (
             <Empty title="Nothing decided yet">Decisions appear here as soon as a strategy sends its first order.</Empty>
           ) : (
@@ -258,8 +268,8 @@ export default function Overview() {
                 <li key={d.id} className="flex items-start gap-2 px-3 py-2">
                   <StatusBadge status={d.status} />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13px] leading-snug text-ink">{d.why}</div>
-                    <div className="num mt-0.5 text-[11px] text-ink-3">
+                    <div className="text-[0.95rem] leading-snug text-ink">{d.why}</div>
+                    <div className="num mt-0.5 text-xs text-ink-3">
                       {nyTime(d.ts)} · {d.venue} · {d.symbol || "system"}
                     </div>
                   </div>
@@ -269,12 +279,12 @@ export default function Overview() {
           )}
         </Card>
 
-        <div className="space-y-3">
-          <Card>
-            <CardHeader title="System health" hint="Green: fresh. Amber: delayed. Red: no recent data. The engine will not trade on stale inputs." />
+        <div className="space-y-4">
+          <Card fold="overview-health">
+            <CardHeader title="Are the data feeds working?" hint="The engine needs fresh prices. Green means fresh, amber means delayed, red means nothing recent. It refuses to trade on old data." />
             <CardBody className="space-y-1.5">
               {Object.entries(state.health.venues).map(([key, v]) => (
-                <div key={key} className="flex items-center justify-between gap-2 text-xs">
+                <div key={key} className="flex items-center justify-between gap-2 text-sm">
                   <span className="flex items-center gap-2 text-ink">
                     <Dot level={v.status} />
                     {v.label}
@@ -284,17 +294,17 @@ export default function Overview() {
                   </span>
                 </div>
               ))}
-              {state.kraken.error ? <div className="text-xs text-warning">Kraken: {state.kraken.error}</div> : null}
+              {state.kraken.error ? <div className="text-sm text-warning">Kraken: {state.kraken.error}</div> : null}
             </CardBody>
           </Card>
           <Card>
-            <CardHeader title="Next expiries" />
+            <CardHeader title="Next contracts to finish" hint="Kalshi contracts end at a set time (the expiry). These are the next ones, with a countdown." />
             <CardBody className="space-y-1.5">
               {state.next_events.length === 0 ? (
-                <div className="text-xs text-ink-3">Looking for the next Kalshi events…</div>
+                <div className="text-sm text-ink-3">Looking for the next Kalshi events…</div>
               ) : (
                 state.next_events.slice(0, 4).map((e) => (
-                  <Link key={e.event_ticker} to={`/kalshi?event=${e.event_ticker}`} className="flex items-center justify-between gap-2 text-xs hover:underline">
+                  <Link key={e.event_ticker} to={`/kalshi?event=${e.event_ticker}`} className="flex items-center justify-between gap-2 text-sm hover:underline">
                     <span className="truncate text-ink">{e.label}</span>
                     <Countdown to={e.close_ts} className="text-ink-2" />
                   </Link>
@@ -306,15 +316,15 @@ export default function Overview() {
       </div>
 
       <Card>
-        <CardHeader title="News" hint="Headlines only, from publishers' RSS feeds. Click to read at the source." action={<Link className="text-xs text-accent hover:underline" to="/news">All headlines →</Link>} />
+        <CardHeader title="News" hint="Headlines only, from news sites' public feeds. Click one to read the article on the publisher's own site." action={<Link className="text-sm text-accent hover:underline" to="/news">All headlines →</Link>} />
         {state.news.length === 0 ? (
           <Empty title="No headlines yet">Feeds are polled every few minutes. If this stays empty, check the feed status in Settings.</Empty>
         ) : (
           <div className="flex gap-2 overflow-x-auto p-3">
             {state.news.map((n) => (
               <a key={n.id} href={n.link} target="_blank" rel="noreferrer noopener" className="group w-64 shrink-0 rounded-md border border-line bg-surface-2 p-2.5 hover:border-line-strong">
-                <div className="line-clamp-2 text-[13px] font-medium leading-snug text-ink group-hover:underline">{n.title}</div>
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-ink-3">
+                <div className="line-clamp-2 text-[0.95rem] font-medium leading-snug text-ink group-hover:underline">{n.title}</div>
+                <div className="mt-1.5 flex items-center gap-1.5 text-xs text-ink-3">
                   <SentimentMark sentiment={n.sentiment} />
                   {n.source} · <TimeAgo ts={n.published_ts} />
                   {n.tags.slice(0, 2).map((t) => (

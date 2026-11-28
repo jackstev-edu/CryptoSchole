@@ -369,6 +369,8 @@ export interface Report {
   calibration: {
     model: string;
     overall: ScoreGroup;
+    /** Is the Brier difference (model − market) distinguishable from zero? Bootstrap over whole settlement times. */
+    significance: { n: number; events: number; settlements: number; min_settlements: number; enough: boolean; resamples: number; diff: number | null; ci_low: number | null; ci_high: number | null; significant: boolean };
     by_series: Record<string, ScoreGroup>;
     by_minutes: Record<string, ScoreGroup>;
     reliability: { model: ReliabilityBin[]; market: ReliabilityBin[] };

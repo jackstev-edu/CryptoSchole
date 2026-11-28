@@ -11,15 +11,15 @@ import { cn } from "@/lib/utils";
 import { Badge, Button, Dialog, Dot, ErrorNote, Tip } from "./ui";
 
 export const PAGES: { path: string; label: string; short: string; icon: LucideIcon; hint: string }[] = [
-  { path: "/", label: "Overview", short: "Overview", icon: LayoutDashboard, hint: "Equity, positions, strategies, latest trades" },
-  { path: "/kalshi", label: "Kalshi Desk", short: "Kalshi", icon: Target, hint: "Strike ladder: model vs market" },
-  { path: "/kraken", label: "Kraken Desk", short: "Kraken", icon: CandlestickChart, hint: "Paper balances, replicator, delta hedge" },
-  { path: "/lab", label: "Black–Scholes Lab", short: "Lab", icon: FlaskConical, hint: "Sliders, Greeks, PDE terms" },
-  { path: "/calibration", label: "Calibration & Results", short: "Results", icon: Gauge, hint: "Is the model any good?" },
-  { path: "/strategies", label: "Strategies", short: "Strategies", icon: SlidersHorizontal, hint: "Create, edit, start, stop" },
-  { path: "/news", label: "News", short: "News", icon: Newspaper, hint: "Headlines with coin tags" },
+  { path: "/", label: "Overview", short: "Overview", icon: LayoutDashboard, hint: "How it is going right now" },
+  { path: "/kalshi", label: "Kalshi Desk", short: "Kalshi", icon: Target, hint: "Bets on where the price ends up" },
+  { path: "/kraken", label: "Kraken Desk", short: "Kraken", icon: CandlestickChart, hint: "Practice buying and selling coins" },
+  { path: "/lab", label: "Black–Scholes Lab", short: "Lab", icon: FlaskConical, hint: "Try the pricing formula yourself" },
+  { path: "/calibration", label: "Calibration & Results", short: "Results", icon: Gauge, hint: "Is the model actually right?" },
+  { path: "/strategies", label: "Strategies", short: "Strategies", icon: SlidersHorizontal, hint: "The rules that place trades" },
+  { path: "/news", label: "News", short: "News", icon: Newspaper, hint: "Crypto headlines" },
   { path: "/log", label: "Decision Log", short: "Log", icon: ScrollText, hint: "Why every trade happened" },
-  { path: "/settings", label: "Settings", short: "Settings", icon: Settings, hint: "Keys, risk limits, vol, model" },
+  { path: "/settings", label: "Settings", short: "Settings", icon: Settings, hint: "Limits, keys and options" },
 ];
 
 function invalidateAll() {
@@ -30,10 +30,11 @@ function invalidateAll() {
 
 export function PaperBadge() {
   return (
-    <Tip text="Simulated money only. This app has no code path that can place a real-money order, and no control that could turn one on.">
-      <span data-testid="paper-badge" className="inline-flex cursor-default items-center gap-1 rounded border border-warning/60 bg-warning-bg px-2 py-1 text-[11px] font-bold tracking-widest text-warning">
-        <ShieldAlert size={13} aria-hidden />
+    <Tip text="Practice money only. Nothing here can spend real money: the app has no way to place a real order, and no switch that could turn one on.">
+      <span data-testid="paper-badge" className="inline-flex cursor-default items-center gap-1.5 whitespace-nowrap rounded-full border border-warning/60 bg-warning-bg px-2 py-1 text-xs font-bold text-warning sm:px-3 sm:text-sm sm:tracking-wider">
+        <ShieldAlert size={16} aria-hidden className="hidden sm:block" />
         PAPER MODE
+        <span className="hidden font-medium tracking-normal 2xl:inline">· practice money</span>
       </span>
     </Tip>
   );
@@ -64,7 +65,7 @@ function HealthDots() {
               </span>
             }
           >
-            <button type="button" className="flex cursor-default items-center gap-1 text-[11px] text-ink-2" aria-label={`${v.label}: ${LEVEL_WORD[v.status]}`}>
+            <button type="button" className="flex cursor-default items-center gap-1 text-xs text-ink-2" aria-label={`${v.label}: ${LEVEL_WORD[v.status]}`}>
               <Dot level={v.status} />
               <span className="hidden xl:inline">{v.label.split(" ")[0]}</span>
             </button>
@@ -84,9 +85,9 @@ function Ticker({ asset }: { asset: string }) {
   const price = useSpot(asset);
   return (
     <Tip text={`${asset} spot proxy: the median of Kraken, Coinbase, Bitstamp and Gemini. Kalshi settles on the CF Benchmarks index, which this approximates.`}>
-      <span className="num hidden cursor-default items-baseline gap-1 text-xs text-ink-2 md:inline-flex">
+      <span className="num hidden cursor-default items-baseline gap-1 text-sm text-ink-2 md:inline-flex">
         {asset}
-        <span className="text-sm font-semibold text-ink">{price === null ? "—" : `$${num(price, asset === "BTC" ? 0 : 2)}`}</span>
+        <span className="text-base font-semibold text-ink">{price === null ? "—" : `$${num(price, asset === "BTC" ? 0 : 2)}`}</span>
       </span>
     </Tip>
   );
@@ -98,11 +99,11 @@ function EngineToggle() {
   const killed = health?.engine.kill_switch.engaged ?? false;
   const toggle = useMutation({ mutationFn: () => api.post(running ? "/engine/stop" : "/engine/start"), onSettled: invalidateAll });
   return (
-    <Tip text={killed ? "The kill switch is engaged. Re-arm it before starting the engine." : running ? "The engine is evaluating strategies. Stop it to keep the app open with nothing trading. Data and model checkpoints keep recording." : "Nothing is trading. Start the engine to let running strategies place paper orders."}>
+    <Tip text={killed ? "The emergency stop is on. Turn trading back on with the red button first." : running ? "The engine is on: strategies that are running can place practice trades. Press to pause all trading. Prices and scores keep recording either way." : "Nothing is trading. Press to let the running strategies place practice trades."}>
       <span>
         <Button data-testid="engine-toggle" variant={running ? "success" : "outline"} size="sm" disabled={killed || toggle.isPending} onClick={() => toggle.mutate()} aria-pressed={running}>
-          {running ? <Square size={12} aria-hidden /> : <Play size={12} aria-hidden />}
-          <span className="hidden sm:inline">{running ? "Engine running" : "Start engine"}</span>
+          {running ? <Square size={14} aria-hidden /> : <Play size={14} aria-hidden />}
+          <span className="hidden sm:inline">{running ? "Trading is on" : "Start trading"}</span>
           <span className="sm:hidden">{running ? "On" : "Off"}</span>
         </Button>
       </span>
@@ -118,22 +119,23 @@ function KillSwitch() {
   const rearm = useMutation({ mutationFn: () => api.post("/kill/rearm"), onSuccess: () => setOpen(false), onSettled: invalidateAll });
   return (
     <>
-      <Tip text={killed ? "Kill switch is ENGAGED: nothing can trade. Click to re-arm." : "Kill switch: cancel every paper order, stop every strategy, and block trading until you re-arm it."}>
+      <Tip text={killed ? "The emergency stop (kill switch) is ON: nothing can trade. Press to turn trading back on." : "Emergency stop (kill switch): cancels every practice order, stops every strategy, and blocks all trading until you turn it back on."}>
         <span>
           <Button data-testid="kill-switch" variant={killed ? "outline" : "danger"} size="sm" onClick={() => setOpen(true)} className={killed ? "border-critical text-critical" : ""}>
-            <OctagonX size={13} aria-hidden />
-            {killed ? "KILLED · re-arm" : "Kill"}
+            <OctagonX size={15} aria-hidden />
+            <span className="hidden sm:inline">{killed ? "Stopped · turn back on" : "Emergency stop"}</span>
+            <span className="sm:hidden">{killed ? "Re-arm" : "Stop"}</span>
           </Button>
         </span>
       </Tip>
       <Dialog
         open={open}
         onOpenChange={setOpen}
-        title={killed ? "Re-arm the kill switch?" : "Engage the kill switch?"}
+        title={killed ? "Turn trading back on?" : "Stop everything?"}
         description={
           killed
-            ? `Engaged ${health?.engine.kill_switch.ts ? timeAgo(health.engine.kill_switch.ts) : ""}${health?.engine.kill_switch.reason ? ` (${health.engine.kill_switch.reason})` : ""}. Re-arming allows trading again, but strategies stay stopped until you start them.`
-            : "This cancels all resting paper and demo orders, stops every strategy, and blocks all trading until you re-arm it. Open positions are kept."
+            ? `The emergency stop (kill switch) was pressed ${health?.engine.kill_switch.ts ? timeAgo(health.engine.kill_switch.ts) : ""}${health?.engine.kill_switch.reason ? ` (${health.engine.kill_switch.reason})` : ""}. Re-arming allows trading again, but every strategy stays stopped until you start it yourself.`
+            : "This is the kill switch. It cancels every waiting practice order, stops every strategy, and blocks all trading until you turn it back on. Positions already open are kept."
         }
       >
         <ErrorNote error={kill.error ?? rearm.error} />
@@ -170,8 +172,8 @@ function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: boolean
     setOpen(false);
     void api.post(path).finally(invalidateAll);
   };
-  const item = "flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-ink data-[selected=true]:bg-surface-3";
-  const group = "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-3";
+  const item = "flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-base text-ink data-[selected=true]:bg-surface-3";
+  const group = "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-ink-3";
   return (
     <Command.Dialog
       open={open}
@@ -182,16 +184,16 @@ function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: boolean
     >
       <div className="flex items-center gap-2 border-b border-line px-3">
         <Search size={15} className="text-ink-3" aria-hidden />
-        <Command.Input autoFocus placeholder="Jump to a page, start or stop a strategy, find a market…" className="h-11 w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-3" />
+        <Command.Input autoFocus placeholder="Jump to a page, start or stop a strategy, find a market…" className="h-11 w-full bg-transparent text-base text-ink outline-none placeholder:text-ink-3" />
       </div>
       <Command.List className="max-h-[55vh] overflow-y-auto p-1.5">
-        <Command.Empty className="px-3 py-6 text-center text-sm text-ink-2">Nothing matches. Try a page name, a strategy, or “BTC”.</Command.Empty>
+        <Command.Empty className="px-3 py-6 text-center text-base text-ink-2">Nothing matches. Try a page name, a strategy, or “BTC”.</Command.Empty>
         <Command.Group heading="Go to" className={group}>
           {PAGES.map((p) => (
             <Command.Item key={p.path} value={`go ${p.label} ${p.hint}`} onSelect={() => go(p.path)} className={item}>
               <p.icon size={15} className="text-ink-3" aria-hidden />
               {p.label}
-              <span className="ml-auto text-xs text-ink-3">{p.hint}</span>
+              <span className="ml-auto text-sm text-ink-3">{p.hint}</span>
             </Command.Item>
           ))}
         </Command.Group>
@@ -219,7 +221,7 @@ function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (v: boolean
             <Command.Item key={e.event_ticker} value={`market ${e.label} ${e.event_ticker} ${e.asset}`} onSelect={() => go(`/kalshi?event=${e.event_ticker}`)} className={item}>
               <Target size={15} className="text-ink-3" aria-hidden />
               {e.label}
-              <span className="num ml-auto text-xs text-ink-3">{e.event_ticker}</span>
+              <span className="num ml-auto text-sm text-ink-3">{e.event_ticker}</span>
             </Command.Item>
           ))}
           {(state?.positions ?? []).map((p) => (
@@ -261,10 +263,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="z-30 flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface px-2.5 sm:gap-3 sm:px-3">
+      <header className="z-30 flex h-14 shrink-0 items-center gap-1.5 border-b border-line bg-surface px-2 sm:gap-3 sm:px-4">
         <NavLink to="/" className="flex shrink-0 items-center gap-2" aria-label="CryptoSchole home">
-          <img src="/cryptoschole.svg" alt="" className="h-6 w-6" />
-          <span className="hidden text-sm font-semibold tracking-tight text-ink lg:inline">CryptoSchole</span>
+          <img src="/cryptoschole.svg" alt="" className="h-7 w-7" />
+          <span className="hidden text-lg font-bold tracking-tight text-ink lg:inline">CryptoSchole</span>
         </NavLink>
         <PaperBadge />
         <div className="hidden items-center gap-3 md:flex">
@@ -275,52 +277,59 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="hidden sm:block">
             <HealthDots />
           </div>
-          <Tip text="Command palette: jump to a page, start or stop a strategy, find a market. Shortcut: ⌘K or Ctrl+K.">
+          <Tip text="Search: jump to a page, start or stop a strategy, or find a market. Keyboard shortcut: Ctrl+K (⌘K on a Mac).">
             <Button variant="outline" size="sm" onClick={() => setPalette(true)} aria-label="Open command palette" data-testid="palette-button">
-              <Search size={13} aria-hidden />
-              <kbd className="hidden font-sans text-[11px] text-ink-3 sm:inline">⌘K</kbd>
+              <Search size={15} aria-hidden />
+              <span className="hidden lg:inline">Search</span>
             </Button>
           </Tip>
           <EngineToggle />
           <KillSwitch />
           <Tip text={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}>
             <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label="Toggle light or dark theme">
-              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+              {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
             </Button>
           </Tip>
         </div>
       </header>
 
       {killed ? (
-        <div role="alert" className="flex shrink-0 items-center justify-center gap-2 border-b border-critical/50 bg-critical/15 px-3 py-1.5 text-xs font-medium text-ink">
-          <OctagonX size={14} aria-hidden className="text-critical" />
-          Kill switch engaged{health?.engine.kill_switch.reason ? ` (${health.engine.kill_switch.reason})` : ""}. Nothing will trade until you re-arm it.
+        <div role="alert" className="flex shrink-0 items-center justify-center gap-2 border-b border-critical/50 bg-critical/15 px-3 py-1.5 text-sm font-medium text-ink">
+          <OctagonX size={16} aria-hidden className="text-critical" />
+          Emergency stop is on{health?.engine.kill_switch.reason ? ` (${health.engine.kill_switch.reason})` : ""}. Nothing will trade until you turn it back on with the red button.
         </div>
       ) : null}
       {health && Object.keys(health.config_errors).length ? (
-        <div role="alert" className="shrink-0 border-b border-warning/50 bg-warning-bg px-3 py-1.5 text-xs text-ink">
+        <div role="alert" className="shrink-0 border-b border-warning/50 bg-warning-bg px-3 py-1.5 text-sm text-ink">
           ⚠ A config file has an error and its defaults are in use: {Object.keys(health.config_errors).join(", ")}. See Settings.
         </div>
       ) : null}
 
       <div className="flex min-h-0 flex-1">
-        <nav aria-label="Pages" className="hidden w-44 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-surface p-2 md:flex">
+        <nav aria-label="Pages" className="hidden w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-surface p-2.5 md:flex">
           {PAGES.map((p) => (
             <NavLink
               key={p.path}
               to={p.path}
               end={p.path === "/"}
-              className={({ isActive }) => cn("flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px]", isActive ? "bg-surface-3 font-semibold text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink")}
+              className={({ isActive }) => cn("flex items-start gap-2.5 rounded-lg px-3 py-2", isActive ? "bg-accent-soft text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink")}
             >
-              <p.icon size={15} aria-hidden />
-              {p.label}
+              {({ isActive }) => (
+                <>
+                  <p.icon size={20} aria-hidden className={cn("mt-0.5 shrink-0", isActive ? "text-accent" : "")} />
+                  <span className="min-w-0">
+                    <span className={cn("block text-base leading-tight", isActive ? "font-semibold" : "font-medium text-ink")}>{p.label}</span>
+                    <span className="block text-sm leading-snug text-ink-3">{p.hint}</span>
+                  </span>
+                </>
+              )}
             </NavLink>
           ))}
-          <div className="mt-auto flex items-center gap-1.5 px-2.5 pt-3 text-[11px] text-ink-3">
+          <div className="mt-auto flex items-center gap-1.5 px-2.5 pt-3 text-xs text-ink-3">
             <Activity size={12} aria-hidden />v{health?.version ?? "…"} · {health?.engine.kraken_engine ?? ""}
           </div>
         </nav>
-        <main id="main" className="min-w-0 flex-1 overflow-y-auto p-2.5 pb-20 sm:p-4 md:pb-4">
+        <main id="main" className="min-w-0 flex-1 overflow-y-auto p-3 pb-24 sm:p-5 md:pb-5">
           <div className="mb-2 sm:hidden">
             <HealthDots />
           </div>
@@ -334,9 +343,9 @@ export function Shell({ children }: { children: ReactNode }) {
             key={p.path}
             to={p.path}
             end={p.path === "/"}
-            className={({ isActive }) => cn("flex min-w-[4.4rem] flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-[10px]", isActive ? "font-semibold text-ink" : "text-ink-3")}
+            className={({ isActive }) => cn("flex min-w-[4.4rem] flex-1 flex-col items-center gap-0.5 px-1 py-1.5 text-xs", isActive ? "font-semibold text-ink" : "text-ink-3")}
           >
-            <p.icon size={18} aria-hidden />
+            <p.icon size={20} aria-hidden />
             {p.short}
           </NavLink>
         ))}

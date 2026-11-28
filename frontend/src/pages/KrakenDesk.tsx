@@ -24,7 +24,7 @@ function StrategyButton({ s }: { s: StrategyView }) {
           <Play size={12} aria-hidden /> Start
         </Button>
       )}
-      {action.error ? <span className="text-[11px] text-critical">{action.error.message}</span> : null}
+      {action.error ? <span className="text-xs text-critical">{action.error.message}</span> : null}
     </span>
   );
 }
@@ -36,10 +36,10 @@ function Accounts({ kraken }: { kraken: KrakenStatus }) {
   const fut = kraken.futures;
   const balances = Object.entries(spot.balances ?? {});
   return (
-    <div className="grid gap-3 lg:grid-cols-2">
+    <div className="grid gap-4 lg:grid-cols-2">
       <Card>
-        <CardHeader title="Spot paper account" hint="Kraken's paper engine: live prices, simulated money, 0.26% taker fee by default. The replicator trades here." />
-        <CardBody className="space-y-3">
+        <CardHeader title="Spot paper account" hint="A practice account for buying and selling the coins themselves at live prices. Each trade pays a 0.26% fee, as it would on the real exchange. The replicator trades here." />
+        <CardBody className="space-y-4">
           <div className="grid grid-cols-3 gap-3">
             <Metric label="Value" hint="All balances marked at live prices.">{usd(spot.current_value)}</Metric>
             <Metric label="P&L since start" hint="Value minus the starting balance.">
@@ -48,7 +48,7 @@ function Accounts({ kraken }: { kraken: KrakenStatus }) {
             <Metric label="Trades" hint="Filled paper trades in this account.">{spot.total_trades ?? 0}</Metric>
           </div>
           {balances.length === 0 ? (
-            <div className="text-xs text-ink-3">Waiting for the paper engine to report balances…</div>
+            <div className="text-sm text-ink-3">Waiting for the paper engine to report balances…</div>
           ) : (
             <TableWrap>
               <thead>
@@ -74,12 +74,12 @@ function Accounts({ kraken }: { kraken: KrakenStatus }) {
               </tbody>
             </TableWrap>
           )}
-          {(spot.open_orders ?? []).length ? <div className="text-xs text-ink-2">{spot.open_orders.length} resting limit order(s). They fill when the paper engine is polled and the price has crossed.</div> : null}
+          {(spot.open_orders ?? []).length ? <div className="text-sm text-ink-2">{spot.open_orders.length} resting limit order(s). They fill when the paper engine is polled and the price has crossed.</div> : null}
         </CardBody>
       </Card>
-      <Card>
-        <CardHeader title="Futures paper account" hint="Kraken futures paper: margin, liquidation and funding are simulated, 0.05% fee. The Kalshi delta hedge trades PF_XBTUSD / PF_ETHUSD here." />
-        <CardBody className="space-y-3">
+      <Card fold="kraken-futures">
+        <CardHeader title="Futures paper account" hint="A practice account for futures: contracts that follow a coin's price and can be held long (profit if it rises) or short (profit if it falls). Fees are 0.05%. The Kalshi delta hedge trades here." />
+        <CardBody className="space-y-4">
           <div className="grid grid-cols-3 gap-3">
             <Metric label="Equity" hint="Collateral plus unrealized P&L.">{usd(fut.equity)}</Metric>
             <Metric label="P&L since start">
@@ -90,7 +90,7 @@ function Accounts({ kraken }: { kraken: KrakenStatus }) {
             </Metric>
           </div>
           {(fut.positions ?? []).length === 0 ? (
-            <div className="text-xs text-ink-3">No futures positions. The delta hedge opens one when it is running and the Kalshi book has delta to offset.</div>
+            <div className="text-sm text-ink-3">No futures positions. The delta hedge opens one when it is running and the Kalshi book has delta to offset.</div>
           ) : (
             <TableWrap>
               <thead>
@@ -148,7 +148,7 @@ function PdeTerms({ pde }: { pde: NonNullable<RepState["pde"]> }) {
     <div>
       <div className="space-y-1.5">
         {terms.map((t) => (
-          <div key={t.key} className="grid grid-cols-[10.5rem_1fr_6.5rem] items-center gap-2 text-xs" title={t.hint}>
+          <div key={t.key} className="grid grid-cols-[10.5rem_1fr_6.5rem] items-center gap-2 text-sm" title={t.hint}>
             <span className="truncate text-ink-2">
               <span className="num font-semibold text-ink">{t.key}</span> {t.name}
             </span>
@@ -163,7 +163,7 @@ function PdeTerms({ pde }: { pde: NonNullable<RepState["pde"]> }) {
           </div>
         ))}
       </div>
-      <div className="num mt-2 flex items-center justify-between border-t border-line pt-2 text-xs">
+      <div className="num mt-2 flex items-center justify-between border-t border-line pt-2 text-sm">
         <span className="text-ink-2">Sum of the four terms (the PDE says 0)</span>
         <span className="font-semibold text-ink">{usd(pde.residual, 4)}/yr</span>
       </div>
@@ -184,8 +184,8 @@ function Replicator({ strategies }: { strategies: StrategyView[] }) {
   });
   if (!active) {
     return (
-      <Card>
-        <CardHeader title="Synthetic option replicator" />
+      <Card fold="kraken-replicator">
+        <CardHeader title="Synthetic option replicator" hint="An experiment from the textbook: an option's payoff can be copied by holding a changing amount of the coin itself (delta hedging). If Black–Scholes is right, the cost of doing so lands close to the option's price. The gap is the hedging error." />
         <Empty title="No replicator strategy yet">
           Create one on the <Link className="text-accent hover:underline" to="/strategies">Strategies</Link> page (type “Synthetic option replicator”).
         </Empty>
@@ -242,7 +242,7 @@ function Replicator({ strategies }: { strategies: StrategyView[] }) {
           </div>
 
           <div>
-            <div className="mb-1 flex items-center justify-between text-xs text-ink-2">
+            <div className="mb-1 flex items-center justify-between text-sm text-ink-2">
               <span>
                 Delta: target <b className="num text-ink">{num(st.target, 5)}</b> vs held <b className="num text-ink">{num(st.held, 5)}</b> {String(st.asset ?? "")}
               </span>
@@ -259,12 +259,12 @@ function Replicator({ strategies }: { strategies: StrategyView[] }) {
           </div>
 
           {points.length < 3 ? (
-            <div className="rounded-md border border-line bg-surface-2 px-3 py-4 text-center text-xs text-ink-2">Charts fill in after about a minute (a point is recorded every 15 seconds).</div>
+            <div className="rounded-md border border-line bg-surface-2 px-3 py-4 text-center text-sm text-ink-2">Charts fill in after about a minute (a point is recorded every 15 seconds).</div>
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               <div>
                 <div className="mb-1 flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-ink">Option value vs replicating portfolio</h3>
+                  <h3 className="text-sm font-semibold text-ink">Option value vs replicating portfolio</h3>
                   <Legend items={[{ label: "Option (theory)", color: theme.s1 }, { label: "Replica (cash + coin)", color: theme.s2 }]} />
                 </div>
                 <div className="h-48">
@@ -272,7 +272,7 @@ function Replicator({ strategies }: { strategies: StrategyView[] }) {
                     <LineChart data={points} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
                       <CartesianGrid stroke={theme.grid} vertical={false} />
                       <XAxis dataKey="ts" type="number" domain={["dataMin", "dataMax"]} tickFormatter={timeTick} {...axisProps(theme)} minTickGap={50} />
-                      <YAxis width={52} domain={["auto", "auto"]} tickFormatter={(v: number) => `$${num(v, 0)}`} {...axisProps(theme)} />
+                      <YAxis width={70} domain={["auto", "auto"]} tickFormatter={(v: number) => `$${num(v, 0)}`} {...axisProps(theme)} />
                       <Tooltip content={<ChartTip title={(l) => nyDateTime(Number(l))} format={(v) => usd(v)} />} />
                       <Line dataKey="option_value" name="Option value" stroke={theme.s1} strokeWidth={2} dot={false} isAnimationActive={false} />
                       <Line dataKey="replica_value" name="Replica value" stroke={theme.s2} strokeWidth={2} dot={false} isAnimationActive={false} />
@@ -282,7 +282,7 @@ function Replicator({ strategies }: { strategies: StrategyView[] }) {
               </div>
               <div>
                 <div className="mb-1 flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-ink">Why the replica drifts: attribution</h3>
+                  <h3 className="text-sm font-semibold text-ink">Why the replica drifts: attribution</h3>
                   <Legend items={[{ label: "Hedging error", color: theme.neutral }, { label: "− Gamma P&L", color: theme.s1 }, { label: "− Fees", color: theme.s2 }]} />
                 </div>
                 <div className="h-48">
@@ -290,7 +290,7 @@ function Replicator({ strategies }: { strategies: StrategyView[] }) {
                     <LineChart data={points.map((p) => ({ ts: p.ts, hedge_error: p.hedge_error, neg_gamma: -p.gamma_pnl, neg_fees: -p.fees }))} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
                       <CartesianGrid stroke={theme.grid} vertical={false} />
                       <XAxis dataKey="ts" type="number" domain={["dataMin", "dataMax"]} tickFormatter={timeTick} {...axisProps(theme)} minTickGap={50} />
-                      <YAxis width={52} tickFormatter={(v: number) => `${v < 0 ? "-" : ""}$${Math.abs(v).toFixed(0)}`} {...axisProps(theme)} />
+                      <YAxis width={70} tickFormatter={(v: number) => `${v < 0 ? "-" : ""}$${Math.abs(v).toFixed(0)}`} {...axisProps(theme)} />
                       <ReferenceLine y={0} stroke={theme.line} />
                       <Tooltip content={<ChartTip title={(l) => nyDateTime(Number(l))} format={(v) => `${v >= 0 ? "+" : "−"}$${Math.abs(v).toFixed(2)}`} />} />
                       <Line dataKey="neg_gamma" name="− Gamma P&L" stroke={theme.s1} strokeWidth={2} dot={false} isAnimationActive={false} />
@@ -305,10 +305,10 @@ function Replicator({ strategies }: { strategies: StrategyView[] }) {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-xs font-semibold text-ink">The Black–Scholes PDE, term by term, for this option right now</h3>
-              {st.pde ? <PdeTerms pde={st.pde} /> : <div className="text-xs text-ink-3">Available while the option is live.</div>}
+              <h3 className="mb-2 text-sm font-semibold text-ink">The Black–Scholes PDE, term by term, for this option right now</h3>
+              {st.pde ? <PdeTerms pde={st.pde} /> : <div className="text-sm text-ink-3">Available while the option is live.</div>}
             </div>
-            <p className="text-xs leading-relaxed text-ink-2">
+            <p className="text-sm leading-relaxed text-ink-2">
               <b className="text-ink">Reading this panel.</b> The PDE θ + rSΔ + ½σ²S²Γ − rV = 0 is an energy balance: the time decay you pay (θ, red) is exactly what the convexity is expected to earn (the gamma term, green) if the coin really moves with volatility σ. Delta hedging removes the first-order exposure, so what is left is that trade-off. When realized volatility comes in above the implied σ, gamma earns more than θ costs and the true option beats the replica: the hedging error goes negative by the accumulated <i>gamma P&L</i>. Fees push it further down each time the hedge is rebalanced; a wider band trades less but tracks less tightly.
             </p>
           </div>
@@ -324,8 +324,8 @@ function HedgePanel({ strategies }: { strategies: StrategyView[] }) {
   const hedge = strategies.find((s) => s.type === "kalshi_delta_hedge");
   if (!hedge) {
     return (
-      <Card>
-        <CardHeader title="Kalshi delta hedge" />
+      <Card fold="kraken-hedge">
+        <CardHeader title="Kalshi delta hedge" hint="Kalshi bets gain or lose as the coin moves. This strategy holds the opposite position in futures so the two roughly cancel. It is off by default: the hedge needed is large and its fees usually cost more than it saves." />
         <Empty title="No delta-hedge strategy">Create one on the Strategies page to offset the Kalshi book's exposure with futures.</Empty>
       </Card>
     );
@@ -341,7 +341,7 @@ function HedgePanel({ strategies }: { strategies: StrategyView[] }) {
       />
       <CardBody>
         {rows.length === 0 ? (
-          <p className="text-xs leading-relaxed text-ink-2">
+          <p className="text-sm leading-relaxed text-ink-2">
             {hedge.status === "running" ? "Waiting for the first evaluation…" : "Off by default."} A binary's delta is how many dollars its value moves per $1 move in the coin. Summed over the Kalshi book it is an exposure you did not ask for; this strategy shorts (or buys) that many coins of PF_XBTUSD / PF_ETHUSD on the futures paper account. Note the scale: a 15-minute contract near the money has a large delta, so hedging a $25 position can need thousands of dollars of futures, and the round-trip fee can exceed the trade's edge.
           </p>
         ) : (
@@ -404,8 +404,18 @@ export default function KrakenDesk() {
 
   const engineName = kraken.data?.engine === "simulator" ? "built-in simulator (kraken-cli is not installed on this machine)" : `kraken-cli ${kraken.data?.version?.replace("kraken ", "") ?? ""} paper engine`;
   return (
-    <div className="space-y-3">
-      <PageTitle title="Kraken Desk" sub={<>Paper trading on Kraken: live prices, simulated money. Execution: {engineName}.</>}>
+    <div className="space-y-4">
+      <PageTitle
+        title="Kraken Desk"
+        sub="Kraken is a crypto exchange. This is its practice mode: real live prices, pretend money."
+        explain={
+          <>
+            <p><b>Spot</b> means buying and selling the coin itself. <b>Futures</b> are contracts that follow the coin's price and can also profit when it falls.</p>
+            <p>Two experiments run here. The <b>replicator</b> tries to copy an option's payoff just by buying and selling the coin in small steps. The <b>delta hedge</b> uses futures to cancel out the price risk of the Kalshi bets.</p>
+            <p className="text-ink-2">Orders are handled by: {engineName}.</p>
+          </>
+        }
+      >
         <Segmented label="Asset" value={asset} options={[{ value: "BTC", label: "BTC" }, { value: "ETH", label: "ETH" }]} onChange={setAsset} />
       </PageTitle>
       <ErrorNote error={kraken.error} />
@@ -415,7 +425,7 @@ export default function KrakenDesk() {
         <CardHeader
           title={`${asset} / USD · 1-minute`}
           hint="The spot proxy (median of four exchanges), seeded with Kraken's history. ▲ and ▼ mark this engine's paper fills; dots mark headlines tagged with this coin."
-          action={<span className="hidden text-[11px] text-ink-3 sm:inline">▲ buy fill · ▼ sell fill · ● headline</span>}
+          action={<span className="hidden text-xs text-ink-3 sm:inline">▲ buy fill · ▼ sell fill · ● headline</span>}
         />
         <CardBody>{bars.data?.bars.length ? <PriceChart candles={bars.data.bars} markers={markers} /> : <Spinner label="Loading price history" />}</CardBody>
       </Card>
@@ -424,8 +434,8 @@ export default function KrakenDesk() {
       {state ? <Replicator strategies={state.strategies} /> : null}
       {state ? <HedgePanel strategies={state.strategies} /> : null}
 
-      <Card>
-        <CardHeader title="Paper fills" hint="Every fill reported by the Kraken paper engine, newest first." />
+      <Card fold="kraken-fills">
+        <CardHeader title="Practice trades on Kraken" hint="Every practice trade the Kraken paper engine filled, newest first." />
         {(fills.data?.fills ?? []).length === 0 ? (
           <Empty title="No Kraken paper fills yet">Start the replicator above (or the delta hedge) and its orders will appear here and on the chart.</Empty>
         ) : (

@@ -13,7 +13,7 @@ const YEAR_H = 365 * 24;
 function Control({ label, hint, value, display, min, max, step, onChange, disabled }: { label: string; hint: string; value: number; display: string; min: number; max: number; step: number; onChange: (v: number) => void; disabled?: boolean }) {
   return (
     <div className={cn(disabled && "pointer-events-none opacity-60")}>
-      <div className="mb-1 flex items-center justify-between text-xs">
+      <div className="mb-1 flex items-center justify-between text-sm">
         <span className="flex items-center gap-1 font-medium text-ink">
           {label} <Hint text={hint} />
         </span>
@@ -25,7 +25,7 @@ function Control({ label, hint, value, display, min, max, step, onChange, disabl
 }
 
 function Caption({ children }: { children: React.ReactNode }) {
-  return <p className="mt-2 text-xs leading-relaxed text-ink-2">{children}</p>;
+  return <p className="mt-2 text-sm leading-relaxed text-ink-2">{children}</p>;
 }
 
 export default function Lab() {
@@ -82,17 +82,24 @@ export default function Lab() {
   const sInView = S >= curve[0].s && S <= curve[curve.length - 1].s;
 
   return (
-    <div className="space-y-3">
-      <PageTitle title="Black–Scholes Lab" sub="Move the inputs and watch price, Greeks and the PDE respond. Everything here is computed in your browser with the same formulas the engine uses.">
+    <div className="space-y-4">
+      <PageTitle title="Black–Scholes Lab" sub="Drag the sliders and watch an option's price change. This is the Black–Scholes formula, live, using the same maths as the engine."
+        explain={
+          <>
+            <p>An <b>option</b> is the right (not the duty) to buy or sell something at a fixed price, the <b>strike</b>, on a set date. A <b>call</b> is the right to buy; a <b>put</b> is the right to sell.</p>
+            <p>Black–Scholes says what that right is worth, from five inputs: today's price, the strike, the time left, how jumpy the price is (<b>volatility</b>, σ) and the interest rate.</p>
+            <p>The <b>Greeks</b> say how the option's price reacts when one input changes. Delta: the price moves. Gamma: how fast delta itself changes. Vega: volatility changes. Theta: a day passes.</p>
+          </>
+        }>
         <Segmented label="Asset" value={asset} options={[{ value: "BTC", label: "BTC" }, { value: "ETH", label: "ETH" }]} onChange={(v) => { setAsset(v); if (!live) { const s0 = v === "BTC" ? 59000 : 1650; setS(s0); setK(s0); } }} />
-        <label className="flex items-center gap-2 text-xs text-ink-2">
+        <label className="flex items-center gap-2 text-sm text-ink-2">
           <Switch checked={live} onChange={setLive} label="Load live inputs" />
           Live inputs
           <Hint text="Fill S, K, σ and τ from the engine: current spot, the nearest strike of the next hourly Kalshi event, the blended vol, and the time to that expiry. The sliders are locked while this is on." />
         </label>
       </PageTitle>
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader title="Inputs" action={<Segmented label="Option type" value={kind} options={[{ value: "call", label: "Call" }, { value: "put", label: "Put" }]} onChange={setKind} />} />
           <CardBody className="space-y-4">
@@ -101,19 +108,19 @@ export default function Lab() {
             <Control disabled={live} label="Volatility σ" hint="Annualized standard deviation of log returns. 0.55 means the coin typically moves about 55% in a year, or 55%/√365 ≈ 2.9% in a day." value={sigma} display={pct(sigma, 1)} min={0.05} max={2} step={0.005} onChange={setSigma} />
             <Control disabled={live} label="Time to expiry τ" hint="How long until the option expires. The formulas use years; this slider is in hours." value={hours} display={hours < 1 ? `${(hours * 60).toFixed(0)} min` : hours < 48 ? `${hours.toFixed(1)} h` : `${(hours / 24).toFixed(1)} d`} min={0.05} max={24 * 30} step={0.05} onChange={setHours} />
             <Control disabled={live} label="Rate r" hint="Risk-free interest rate. Over hours it barely matters, which is why the engine defaults to 0." value={r} display={pct(r, 1)} min={0} max={0.15} step={0.005} onChange={setR} />
-            {live ? <div className="text-[11px] text-ink-3">Live from the engine{liveQuery.data?.event ? ` · strike from ${liveQuery.data.event}` : ""}. Turn the switch off to move the sliders.</div> : null}
+            {live ? <div className="text-xs text-ink-3">Live from the engine{liveQuery.data?.event ? ` · strike from ${liveQuery.data.event}` : ""}. Turn the switch off to move the sliders.</div> : null}
           </CardBody>
         </Card>
 
         <Card className="lg:col-span-2">
-          <CardHeader title={`Vanilla ${kind}: price and Greeks`} hint="A vanilla option pays max(S − K, 0) for a call, max(K − S, 0) for a put." />
+          <CardHeader title={`Vanilla ${kind}: price and Greeks`} hint="A plain (vanilla) call pays the amount by which the final price is above the strike, or nothing. A put pays the amount by which it is below. The chart shows the option's value today across a range of prices." />
           <CardBody>
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
               <Metric label="Price V" hint="Black–Scholes value of the option today.">{usd(g.price)}</Metric>
               <Metric label="Delta Δ" hint="∂V/∂S: how many dollars the option gains per $1 rise in the coin. Also the number of coins that hedges one option.">{g.delta.toFixed(4)}</Metric>
               <Metric label="Gamma Γ" hint="∂²V/∂S²: how fast delta changes as the coin moves. High gamma means the hedge needs frequent adjustment.">{sci(g.gamma)}</Metric>
-              <Metric label="Vega" hint="∂V/∂σ: dollars gained if volatility rises by one full point (1.00). Divide by 100 for a 1-vol-point move.">{usd(g.vega / 100)} <span className="text-xs font-normal text-ink-3">/ vol pt</span></Metric>
-              <Metric label="Theta θ" hint="∂V/∂t: dollars the option loses per day from time passing, all else equal.">{usd(g.theta / 365)} <span className="text-xs font-normal text-ink-3">/ day</span></Metric>
+              <Metric label="Vega" hint="∂V/∂σ: dollars gained if volatility rises by one full point (1.00). Divide by 100 for a 1-vol-point move.">{usd(g.vega / 100)} <span className="text-sm font-normal text-ink-3">/ vol pt</span></Metric>
+              <Metric label="Theta θ" hint="∂V/∂t: dollars the option loses per day from time passing, all else equal.">{usd(g.theta / 365)} <span className="text-sm font-normal text-ink-3">/ day</span></Metric>
               <Metric label="Rho ρ" hint="∂V/∂r: sensitivity to the interest rate, per 1.00 change in r.">{sci(g.rho)}</Metric>
             </div>
             <div className="mt-3 mb-1">
@@ -124,7 +131,7 @@ export default function Lab() {
                 <LineChart data={curve} margin={{ top: 6, right: 10, bottom: 0, left: 0 }}>
                   <CartesianGrid stroke={theme.grid} vertical={false} />
                   <XAxis dataKey="s" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v: number) => `$${num(v, 0)}`} {...axisProps(theme)} minTickGap={50} />
-                  <YAxis width={56} tickFormatter={(v: number) => `$${num(v, 0)}`} {...axisProps(theme)} />
+                  <YAxis width={76} tickFormatter={(v: number) => `$${num(v, 0)}`} {...axisProps(theme)} />
                   {sInView ? <ReferenceLine x={S} stroke={theme.s2} strokeDasharray="4 4" /> : null}
                   <Tooltip content={<ChartTip title={(l) => `S = $${num(Number(l), 2)}`} format={(v) => usd(v)} />} />
                   <Line dataKey="payoff" name="Payoff at expiry" stroke={theme.neutral} strokeWidth={1.5} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
@@ -139,9 +146,9 @@ export default function Lab() {
         </Card>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Binary vs vanilla" hint="A cash-or-nothing binary pays $1 if S finishes above K. Kalshi's contracts are binaries." />
+          <CardHeader title="Binary vs vanilla: all-or-nothing bets" hint="A binary pays a flat $1 if the price finishes above the strike and nothing otherwise, so its value is simply the chance of that happening. Kalshi's contracts are binaries." />
           <CardBody>
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
               <Metric label="Binary price" hint="e^(−rτ)·N(d₂): the discounted probability that the coin finishes above K. This is what a Kalshi YES contract should cost before fees.">{cents(b.price)}</Metric>
@@ -157,7 +164,7 @@ export default function Lab() {
                 <LineChart data={curve} margin={{ top: 6, right: 10, bottom: 0, left: 0 }}>
                   <CartesianGrid stroke={theme.grid} vertical={false} />
                   <XAxis dataKey="s" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(v: number) => `$${num(v, 0)}`} {...axisProps(theme)} minTickGap={50} />
-                  <YAxis width={44} domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} tickFormatter={(v: number) => pct(v, 0)} {...axisProps(theme)} />
+                  <YAxis width={59} domain={[0, 1]} ticks={[0, 0.25, 0.5, 0.75, 1]} tickFormatter={(v: number) => pct(v, 0)} {...axisProps(theme)} />
                   {sInView ? <ReferenceLine x={S} stroke={theme.s2} strokeDasharray="4 4" /> : null}
                   <Tooltip content={<ChartTip title={(l) => `S = $${num(Number(l), 2)}`} format={(v) => pct(v, 1)} />} />
                   <Line dataKey="step" name="Binary payoff" type="stepAfter" stroke={theme.neutral} strokeWidth={1.5} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
@@ -172,12 +179,12 @@ export default function Lab() {
           </CardBody>
         </Card>
 
-        <Card>
-          <CardHeader title="The PDE, term by term" hint="Black–Scholes: θ + rSΔ + ½σ²S²Γ − rV = 0, evaluated at the current inputs for the vanilla option." />
+        <Card fold="lab-pde">
+          <CardHeader title="The Black–Scholes equation, term by term" hint="The formula comes from an equation whose four parts must always add up to zero: θ + rSΔ + ½σ²S²Γ − rV = 0. Move the sliders and watch them still balance." />
           <CardBody>
             <div className="space-y-2">
               {terms.map((t) => (
-                <div key={t.key} className="grid grid-cols-[9.5rem_1fr_6.5rem] items-center gap-2 text-xs">
+                <div key={t.key} className="grid grid-cols-[9.5rem_1fr_6.5rem] items-center gap-2 text-sm">
                   <span className="truncate text-ink-2">
                     <span className="num font-semibold text-ink">{t.key}</span> {t.label}
                   </span>
@@ -192,7 +199,7 @@ export default function Lab() {
                 </div>
               ))}
             </div>
-            <div className="num mt-3 flex items-center justify-between border-t border-line pt-2 text-xs">
+            <div className="num mt-3 flex items-center justify-between border-t border-line pt-2 text-sm">
               <span className="text-ink-2">Sum (should be ≈ 0)</span>
               <span data-testid="pde-residual" className="font-semibold text-ink">{Math.abs(pde.residual) < 0.005 ? "$0.00" : usd(pde.residual, 4)}/yr</span>
             </div>
