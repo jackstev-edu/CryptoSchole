@@ -1,36 +1,56 @@
-import { useEffect, useState } from "react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Suspense, lazy, useEffect } from "react";
+import { BrowserRouter, Link, Route, Routes } from "react-router";
+import { Shell } from "@/components/shell";
+import { Empty, Spinner, TooltipProvider } from "@/components/ui";
+import { connectLive, queryClient } from "@/lib/live";
+import KalshiDesk from "@/pages/KalshiDesk";
+import Overview from "@/pages/Overview";
 
-type Health = { status: string; version: string; paper_only: boolean };
+const KrakenDesk = lazy(() => import("@/pages/KrakenDesk"));
+const Lab = lazy(() => import("@/pages/Lab"));
+const Calibration = lazy(() => import("@/pages/Calibration"));
+const Strategies = lazy(() => import("@/pages/Strategies"));
+const News = lazy(() => import("@/pages/News"));
+const DecisionLog = lazy(() => import("@/pages/DecisionLog"));
+const SettingsPage = lazy(() => import("@/pages/Settings"));
 
-/** Milestone-1 placeholder: proves the container, the API and the static frontend are wired together. */
-export default function App() {
-  const [health, setHealth] = useState<Health | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const load = () =>
-      fetch("/api/health")
-        .then((r) => r.json() as Promise<Health>)
-        .then((h) => {
-          setHealth(h);
-          setError(null);
-        })
-        .catch((e: unknown) => setError(String(e)));
-    load();
-    const id = setInterval(load, 5000);
-    return () => clearInterval(id);
-  }, []);
-
+function NotFound() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center gap-4 p-6 text-center">
-      <span className="rounded-full border border-amber-500/50 bg-amber-500/10 px-3 py-1 text-xs font-semibold tracking-wider text-amber-400">
-        PAPER MODE
-      </span>
-      <h1 className="text-3xl font-semibold">CryptoSchole</h1>
-      <p className="text-sm opacity-70">The engine is up. The dashboard is being built.</p>
-      <pre data-testid="health" className="rounded-md border border-white/10 bg-white/5 px-4 py-3 text-left text-xs">
-        {error ? `API unreachable: ${error}` : JSON.stringify(health, null, 2)}
-      </pre>
-    </main>
+    <Empty title="That page does not exist">
+      <Link to="/" className="text-accent hover:underline">
+        Back to the Overview
+      </Link>
+    </Empty>
+  );
+}
+
+export default function App() {
+  useEffect(() => {
+    connectLive();
+  }, []);
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider delayDuration={150} skipDelayDuration={300}>
+        <BrowserRouter>
+          <Shell>
+            <Suspense fallback={<Spinner />}>
+              <Routes>
+                <Route path="/" element={<Overview />} />
+                <Route path="/kalshi" element={<KalshiDesk />} />
+                <Route path="/kraken" element={<KrakenDesk />} />
+                <Route path="/lab" element={<Lab />} />
+                <Route path="/calibration" element={<Calibration />} />
+                <Route path="/strategies" element={<Strategies />} />
+                <Route path="/news" element={<News />} />
+                <Route path="/log" element={<DecisionLog />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Suspense>
+          </Shell>
+        </BrowserRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
   );
 }

@@ -213,9 +213,12 @@ def verdict(calibration: dict[str, Any], trades: dict[str, Any], model: str = "l
         if trades["hit_rate"] is not None:
             detail += f" ({trades['hit_rate'] * 100:.0f}% won)"
         detail += "."
-        if pnl < 0 and tone == "good":
+        # calibration and P&L pointing in different directions is a mixed result, not a verdict
+        if tone == "good" and pnl < 0:
             tone = "neutral"
-        if pnl < 0 and tone != "good":
+        elif tone == "bad" and pnl > 0:
+            tone = "neutral"
+        elif tone == "neutral" and pnl < 0:
             tone = "bad"
     if n < 100:
         detail += f" With only {n} observations this is noise, not evidence."
