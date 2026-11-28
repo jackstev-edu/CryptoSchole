@@ -159,7 +159,7 @@ function PdeTerms({ pde }: { pde: NonNullable<RepState["pde"]> }) {
                 style={{ width: `${(Math.abs(t.value) / scale) * 50}%`, left: t.value >= 0 ? "50%" : `${50 - (Math.abs(t.value) / scale) * 50}%` }}
               />
             </span>
-            <span className="num text-right text-ink">{t.value >= 0 ? "▲" : "▼"} {usd(Math.abs(t.value), 0)}/yr</span>
+            <span className="num text-right text-ink">{Math.abs(t.value) < 0.5 ? "" : t.value > 0 ? "▲ " : "▼ "}{usd(Math.abs(t.value), 0)}/yr</span>
           </div>
         ))}
       </div>

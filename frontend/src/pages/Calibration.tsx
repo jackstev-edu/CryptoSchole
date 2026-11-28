@@ -337,7 +337,7 @@ export default function Calibration() {
                 <CardBody className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
                   <Metric label={`Brier · ${MODEL_NAME[model]}`} hint="Mean squared error of the model's probability. Lower is better; 0.25 is a coin flip.">{r.calibration.overall[model].brier?.toFixed(4) ?? "—"}</Metric>
                   <Metric label="Brier · market" hint="The same score for the market mid: the baseline.">{r.calibration.overall.market.brier?.toFixed(4) ?? "—"}</Metric>
-                  <Metric label="Scored checkpoints" hint="Observations in the comparison." sub={`${r.pending_checkpoints ?? 0} markets awaiting settlement`}>{r.calibration.overall.n}</Metric>
+                  <Metric label="Scored checkpoints" hint="Observations in the comparison." sub={`${r.pending_checkpoints ?? 0} awaiting results`}>{r.calibration.overall.n}</Metric>
                   <Metric label="YES rate" hint="How often YES actually paid among the scored observations.">{pct(r.calibration.overall.yes_rate, 0)}</Metric>
                 </CardBody>
               </Card>

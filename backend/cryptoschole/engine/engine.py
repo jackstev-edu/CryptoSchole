@@ -449,8 +449,8 @@ class Engine:
         if not verdict.approved:
             decision.status = "rejected"
             decision.why = f"Blocked by risk ({'; '.join(verdict.reasons)}). Wanted to: {lower_first(intent.why)}"
-            key = (intent.strategy_id, intent.symbol, "|".join(r.split(":")[0].split("(")[0].strip() for r in verdict.reasons))
-            self.note_skip(intent.strategy_id, f"risk: {verdict.reasons[0].split(':')[0].split('(')[0].strip()}", intent.symbol)
+            key = (intent.strategy_id, intent.symbol, "|".join(risk_label(r) for r in verdict.reasons))
+            self.note_skip(intent.strategy_id, f"risk: {risk_label(verdict.reasons[0])}", intent.symbol)
             if clock.now() - self._reject_seen.get(key, 0.0) >= 60.0:  # do not flood the log with the same refusal
                 self._reject_seen[key] = clock.now()
                 self._store(decision)
@@ -721,6 +721,25 @@ class Engine:
             "kalshi_mode": self.kalshi_adapter.mode,
             "kraken_engine": self.kraken.venue.name,
         }
+
+
+_RISK_LABELS = (
+    ("kill switch", "kill switch engaged"),
+    ("stale data", "stale data"),
+    ("order rate limit", "order rate limit"),
+    ("daily loss limit", "daily loss limit"),
+    ("cooling down", "cooldown after a loss"),
+    ("position limit", "position limit"),
+    ("exposure limit", "exposure limit"),
+)
+
+
+def risk_label(reason: str) -> str:
+    """A stable name for a risk refusal (the full reason carries numbers that change every time)."""
+    for prefix, label in _RISK_LABELS:
+        if reason.startswith(prefix):
+            return label
+    return reason.split(":")[0].split("(")[0].strip()
 
 
 def lower_first(text: str) -> str:

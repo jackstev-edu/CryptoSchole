@@ -287,3 +287,16 @@ async def test_equity_and_marks(world) -> None:
     world.spot.default_mean = (None, 0)
     assert world.engine.mark(pos) is None
     assert market.ticker == pos.symbol
+
+
+def test_risk_refusals_are_counted_under_stable_names() -> None:
+    from cryptoschole.engine.engine import risk_label
+
+    assert risk_label("cooling down for 238s after a loss (lost $25.00 on X)") == "cooldown after a loss"
+    assert risk_label("cooling down for 12s after a loss (lost $40.00 on Y)") == "cooldown after a loss"
+    assert risk_label("stale data (spot 60s old; limit 15s)") == "stale data"
+    assert risk_label("position limit: $51.00 in T > $50.00") == "position limit"
+    assert risk_label("exposure limit: $403.00 on kalshi > $400.00") == "exposure limit"
+    assert risk_label("daily loss limit hit ($200.00 ≥ $150.00)") == "daily loss limit"
+    assert risk_label("order rate limit (30/min)") == "order rate limit"
+    assert risk_label("kill switch is engaged") == "kill switch engaged"

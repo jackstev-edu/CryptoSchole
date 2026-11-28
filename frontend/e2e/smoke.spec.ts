@@ -66,7 +66,7 @@ test("Calibration & Results", async ({ page }) => {
   const errors = await open(page, "/calibration", "Calibration & Results");
   await expect(page.getByTestId("verdict").first()).toBeVisible();
   await expect(page.getByText("Reliability diagram")).toBeVisible();
-  await expect(page.getByText("Trades not taken, and why")).toBeVisible();
+  await expect(page.getByText("Trades not taken, and why").first()).toBeVisible(); // a finished backtest shows a second one
   await expect(page.getByTestId("run-backtest")).toBeVisible();
   expect(errors).toEqual([]);
 });
