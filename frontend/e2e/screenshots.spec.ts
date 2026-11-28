@@ -8,12 +8,12 @@ import { type Page, test } from "@playwright/test";
 const OUT = path.resolve(import.meta.dirname, "..", "..", "docs", "screenshots");
 
 /** The app scrolls inside <main>, so grow the window until the whole page fits in one picture. */
-async function fitToContent(page: Page, width = 1440) {
+async function fitToContent(page: Page, width = 1440, maxHeight = 6000) {
   const height = await page.evaluate(() => {
     const main = document.querySelector("main");
     return main ? main.scrollHeight + (window.innerHeight - main.clientHeight) : document.documentElement.scrollHeight;
   });
-  await page.setViewportSize({ width, height: Math.min(Math.max(height + 8, 700), 6000) });
+  await page.setViewportSize({ width, height: Math.min(Math.max(height + 8, 700), maxHeight) });
   await page.waitForTimeout(700);
 }
 
@@ -39,7 +39,7 @@ for (const [name, route] of PAGES) {
       if (await row.count()) await row.click();
       await page.waitForTimeout(300);
     }
-    await fitToContent(page);
+    await fitToContent(page, 1440, name === "07-news" ? 1500 : 6000); // the news list is long; one screenful is enough
     await page.screenshot({ path: path.join(OUT, `${name}.png`) });
   });
 }

@@ -516,6 +516,10 @@ class KalshiData:
                 event.settled = True
                 self._unrecoverable.update(m.ticker for m in results)  # settled: never look these up again
                 self._persist(event)
+                # Only the markets we priced, hold or logged checkpoints for are passed on (and
+                # stored): an hourly event has ~190 strikes and nearly all of them are far from spot.
+                wanted = {m.ticker for m in relevant}
+                results = [m for m in results if m.ticker in wanted] or results[:1]
                 for listener in self.settlement_listeners:
                     try:
                         outcome = listener(event, results)

@@ -11,13 +11,10 @@
   "containerEnv": {
     "CRYPTOSCHOLE_PORT": "8787"
   },
-  // Optional Codespaces secrets (Settings → Codespaces → Secrets). None are required.
-  // KALSHI_DEMO_PRIVATE_KEY holds the PEM text itself. Never add Kraken keys.
-  "remoteEnv": {
-    "KALSHI_DEMO_API_KEY_ID": "${localEnv:KALSHI_DEMO_API_KEY_ID}",
-    "KALSHI_DEMO_PRIVATE_KEY": "${localEnv:KALSHI_DEMO_PRIVATE_KEY}",
-    "ANTHROPIC_API_KEY": "${localEnv:ANTHROPIC_API_KEY}"
-  },
+  // No keys are required. Optional Codespaces secrets (GitHub → Settings → Codespaces → Secrets)
+  // are injected as environment variables automatically and picked up by the app:
+  //   KALSHI_DEMO_API_KEY_ID, KALSHI_DEMO_PRIVATE_KEY (the PEM text), ANTHROPIC_API_KEY
+  // Never add Kraken keys: the app refuses to start if one is present.
   "postCreateCommand": "bash scripts/run-native.sh --setup",
   "postStartCommand": "nohup bash scripts/run-native.sh > /tmp/cryptoschole.log 2>&1 &",
   "customizations": {

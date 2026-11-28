@@ -86,11 +86,16 @@ class SettlementProcessor:
 # --------------------------------------------------------------------------- reporting
 
 
-def load_scored(db: Database, *, series: str | None = None, minutes: float | None = None, asset: str | None = None) -> list[Scored]:
+#: Reports cover this many days, so they stay fast however long the app has been running.
+REPORT_WINDOW_DAYS = 30.0
+
+
+def load_scored(db: Database, *, series: str | None = None, minutes: float | None = None, asset: str | None = None,
+                days: float = REPORT_WINDOW_DAYS) -> list[Scored]:
     from ..db import Checkpoint
 
     with db.session() as s:
-        query = select(Checkpoint).where(Checkpoint.outcome.is_not(None))
+        query = select(Checkpoint).where(Checkpoint.outcome.is_not(None), Checkpoint.ts >= clock.now() - days * 86400)
         if series:
             query = query.where(Checkpoint.series_ticker == series)
         if minutes is not None:
@@ -101,9 +106,10 @@ def load_scored(db: Database, *, series: str | None = None, minutes: float | Non
     return [Scored(r.series_ticker, r.minutes, int(r.outcome), r.p_lognormal, r.p_student_t, r.p_market, r.asset) for r in rows]
 
 
-def load_closed_trades(db: Database, *, series: str | None = None, strategy_id: str | None = None, mode: str | None = None) -> list[ClosedTrade]:
+def load_closed_trades(db: Database, *, series: str | None = None, strategy_id: str | None = None, mode: str | None = None,
+                       days: float = REPORT_WINDOW_DAYS) -> list[ClosedTrade]:
     with db.session() as s:
-        query = select(Position).where(Position.venue == "kalshi", Position.status != "open")
+        query = select(Position).where(Position.venue == "kalshi", Position.status != "open", Position.closed_ts >= clock.now() - days * 86400)
         if series:
             query = query.where(Position.series_ticker == series)
         if strategy_id:
@@ -139,7 +145,8 @@ def full_report(db: Database, *, series: str | None = None, model: str = "lognor
     calibration = calibration_report(scored, model if model in ("lognormal", "student_t") else "lognormal")
     trades = trade_report(load_closed_trades(db, series=series), load_skips(db))
     with db.session() as s:
-        settlements = s.exec(select(SettlementRow).where(SettlementRow.basis.is_not(None))).all()
+        settlements = s.exec(select(SettlementRow).where(SettlementRow.basis.is_not(None),
+                                                          SettlementRow.close_ts >= clock.now() - REPORT_WINDOW_DAYS * 86400)).all()
         all_series = sorted({r for r in s.exec(select(SettlementRow.series_ticker)).all()})
     bases = [r.basis for r in settlements if (not series or r.series_ticker == series)]
     events = {}
@@ -148,7 +155,7 @@ def full_report(db: Database, *, series: str | None = None, model: str = "lognor
     basis_rows = [{"event": e, "asset": r.asset, "official": r.expiration_value, "proxy": r.proxy_value, "basis": r.basis, "ts": r.close_ts}
                   for e, r in sorted(events.items(), key=lambda kv: kv[1].close_ts)[-200:]]
     return {
-        "filters": {"series": series, "model": model, "minutes": minutes, "asset": asset},
+        "filters": {"series": series, "model": model, "minutes": minutes, "asset": asset, "window_days": REPORT_WINDOW_DAYS},
         "series": all_series,
         "calibration": calibration,
         "trades": trades,

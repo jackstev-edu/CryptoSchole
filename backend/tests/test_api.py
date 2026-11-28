@@ -8,6 +8,7 @@ from decimal import Decimal as Dec
 import pytest
 from fastapi.testclient import TestClient
 
+from cryptoschole import clock
 from cryptoschole.engine.strategies.base import KALSHI, OrderIntent
 from cryptoschole.main import create_app
 from cryptoschole.safety import LiveTradingForbidden
@@ -202,7 +203,7 @@ def test_paper_reset_clears_trading_but_keeps_calibration(client) -> None:
     with runtime.db.session() as s:
         s.add(Position(symbol="T", side="yes", qty=Dec("5"), avg_price=Dec("0.4"), cost=Dec("2")))
         s.add(Fill(venue="kalshi", symbol="T", side="yes", qty=Dec("5"), price=Dec("0.4")))
-        s.add(Checkpoint(ticker="T", series_ticker="KXBTCD", event_ticker="E", minutes=30, ts=1.0, tau_s=1800, spot=1.0, sigma=0.5,
+        s.add(Checkpoint(ticker="T", series_ticker="KXBTCD", event_ticker="E", minutes=30, ts=clock.now(), tau_s=1800, spot=1.0, sigma=0.5,
                          p_lognormal=0.5, p_student_t=0.5, outcome=1))
         s.commit()
     assert client.get("/api/kalshi/positions").json()["positions"][0]["qty"] == 5.0

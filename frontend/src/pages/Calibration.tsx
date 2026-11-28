@@ -306,7 +306,7 @@ export default function Calibration() {
   const r = report.data;
   return (
     <div className="space-y-3">
-      <PageTitle title="Calibration & Results" sub="Is the model actually any good? Every tracked market is scored after it settles: the model's probability against the market's own price, on the same observations.">
+      <PageTitle title="Calibration & Results" sub="Is the model actually any good? Every tracked market is scored after it settles: the model's probability against the market's own price, on the same observations. Covers the last 30 days.">
         <Select aria-label="Series" value={series} onChange={(e) => setSeries(e.target.value)}>
           <option value="">All series</option>
           {(r?.series ?? []).map((s) => (
